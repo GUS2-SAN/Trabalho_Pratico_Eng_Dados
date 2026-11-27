@@ -1,0 +1,61 @@
+/** Real disposable MongoDB checks. No Docker, credentials or production connection. */
+import { MongoMemoryServer, MongoMemoryReplSet } from 'mongodb-memory-server';
+import mongoose from 'mongoose';
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+import { resetNoSql, verifyNoSql } from './nosql-admin.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+process.env.MONGOMS_DOWNLOAD_DIR ??= path.join(root,'.cache','mongodb');
+const download = { downloadDir: process.env.MONGOMS_DOWNLOAD_DIR, version: process.env.MONGOMS_VERSION ?? '7.0.24' };
+async function runShellScripts(uri) {
+  await mongoose.connect(uri,{ dbName: 'ufs_script_validation' });
+  const database = mongoose.connection.db;
+  process.env.ALLOW_DATABASE_RESET = 'true';
+  let shell;
+  try {
+    shell = await resetNoSql(database);
+    await verifyNoSql(database);
+    // Replay the seed: all keys must remain unique and the quantities unchanged.
+    const before = Object.fromEntries(await Promise.all(shell.context.ufsCollections.map(async name => [name,await database.collection(name).countDocuments()])));
+    await shell.load('database/nosql/04-seed.js');
+    const after = Object.fromEntries(await Promise.all(shell.context.ufsCollections.map(async name => [name,await database.collection(name).countDocuments()])));
+    assert.deepEqual(after,before,'Repeated official seed must be idempotent.');
+    assert.equal(after.usuarios,28);
+    assert.equal(after.professores,15);
+    assert.equal(after.turmas,27);
+    console.log(`MongoDB scripts reais e seed idempotente: ${JSON.stringify(after)}`);
+  } finally { await database.dropDatabase(); await mongoose.disconnect(); }
+}
+
+async function runCrud(uri,transactions) {
+  const tsx = fileURLToPath(import.meta.resolve('tsx/cli'));
+  const result = await new Promise((resolve,reject) => {
+    const child = spawn(process.execPath,[tsx,'--test','apps/api-nosql/test/integration.test.ts'],{
+      cwd: root, stdio: 'inherit', env: { ...process.env, MONGO_TEST_URI: uri, MONGO_TEST_TRANSACTIONS: transactions ? 'required' : 'auto', MONGO_TEST_EXPECT_TRANSACTIONS: String(transactions) }
+    });
+    child.once('error',reject);
+    child.once('exit',code => resolve(code));
+  });
+  assert.equal(result,0,`MongoDB CRUD suite failed (transactions=${transactions}).`);
+}
+
+let standalone;
+let replica;
+try {
+  standalone = await MongoMemoryServer.create({ binary: download, instance: { dbName: 'universidade' } });
+  console.log('MongoDB standalone iniciado; validando os scripts mongosh e CRUD.');
+  await runShellScripts(standalone.getUri());
+  await runCrud(standalone.getUri(),false);
+  await standalone.stop(); standalone = undefined;
+  replica = await MongoMemoryReplSet.create({ binary: download, replSet: { count: 1, storageEngine: 'wiredTiger' } });
+  console.log('MongoDB replica set iniciado; validando CRUD com transações obrigatórias.');
+  await runCrud(replica.getUri(),true);
+  console.log('MongoDB: scripts, seed, auditoria, standalone e transações aprovados.');
+} finally {
+  if (mongoose.connection.readyState) await mongoose.disconnect();
+  if (standalone) await standalone.stop();
+  if (replica) await replica.stop();
+}

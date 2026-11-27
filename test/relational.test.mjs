@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+import { createApp } from '../apps/api-relational/src/app.ts';
+
+test('API HTTP relacional com PostgreSQL embarcado: 4 CRUDs e restrições reais',async()=>{
+ const db=new PGlite();
+ await db.exec(await readFile('database/relational/bootstrap.sql','utf8'));
+ await db.exec(await readFile('database/relational/universidade.sql','utf8'));
+ await db.exec(await readFile('database/relational/post-restore.sql','utf8'));
+ const server=createApp({query:async(sql,values)=>{const r=await db.query(sql,values);return {...r,rowCount:r.affectedRows??r.rows.length};}}).listen(0,'127.0.0.1');
+ await once(server,'listening');const base=`http://127.0.0.1:${server.address().port}`;
+ const request=async(method,path,body)=>{const r=await fetch(`${base}/api/relacional${path}`,{method,headers:{'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:r.status===204?null:await r.json()};};
+ try{
+  assert.equal((await fetch(base+'/health')).status,200);
+  const cpf='9900000000001';const user={cpf,nome:'Demonstração',email:['demo@example.org'],telefone:['123'],login:'teste-isolado'};
+  assert.equal((await request('POST','/usuarios',user)).status,201);
+  assert.equal((await request('POST','/usuarios',user)).status,409);
+  assert.equal((await request('POST','/usuarios',{cpf:'2'})).status,422);
+  assert.equal((await request('GET','/usuarios/'+cpf)).data.nome,user.nome);
+  assert.equal((await request('PUT','/usuarios/'+cpf,{...user,nome:'Atualizado'})).status,200);
+  const prof={mat_professor:'ZTST1',cpf,departamento:'DCOMP',formacao:'Doutorado',tipo_jornada_trabalho:'DE'};
+  assert.equal((await request('POST','/professores',prof)).status,201);
+  assert.equal((await request('POST','/professores',{mat_professor:'ZTST2',cpf:'9999999999999'})).status,422);
+  assert.equal((await request('POST','/professores',{mat_professor:'ZTST3',formacao:'Inválido'})).status,422);
+  assert.equal((await request('POST','/professores',{mat_professor:'12345678'})).status,422);
+  const sem=(await request('GET','/semestres')).data[0];const disc=(await request('GET','/disciplinas')).data[0];
+  const turma={cod_disc:disc.cod_disc,numero:9876,ano:sem.ano,semestre:sem.semestre};
+  const created=await request('POST','/turmas',turma);assert.equal(created.status,201,JSON.stringify(created));
+  const id=created.data.id_turma;assert.ok(id>27,'sequência ajustada após dump');
+  assert.equal((await request('POST','/turmas',turma)).status,409);
+  assert.equal((await request('POST','/turmas',{...turma,numero:8888,ano:30000})).status,422);
+  const association={id_turma:id,mat_professor:'ZTST1'};
+  assert.equal((await request('POST','/leciona',association)).status,201);
+  assert.equal((await request('POST','/leciona',association)).status,409);
+  assert.equal((await request('GET',`/leciona/${id}/ZTST1`)).status,200);
+  assert.equal((await request('PUT','/professores/ZTST1',{...prof,mat_professor:'ZTST2'})).status,200);
+  assert.equal((await request('GET',`/leciona/${id}/ZTST1`)).status,404);
+  assert.equal((await request('GET',`/leciona/${id}/ZTST2`)).status,200);
+  assert.equal((await request('PUT','/usuarios/'+cpf,{...user,cpf:'9900000000002'})).status,200);
+  assert.equal((await request('GET','/professores/ZTST2')).data.cpf,'9900000000002');
+  assert.equal((await request('PUT',`/turmas/${id}`,{...turma,numero:9877})).status,200);
+  assert.equal((await request('DELETE','/usuarios/9900000000002')).status,204);
+  assert.equal((await request('GET','/professores/ZTST2')).data.cpf,null);
+  assert.equal((await request('DELETE',`/leciona/${id}/ZTST2`)).status,204);
+  assert.equal((await request('POST','/leciona',{id_turma:id,mat_professor:'ZTST2'})).status,201);
+  assert.equal((await request('DELETE',`/turmas/${id}`)).status,204);
+  assert.equal((await request('GET',`/leciona/${id}/ZTST2`)).status,404);
+  assert.equal((await request('DELETE','/professores/ZTST2')).status,204);
+ }finally{await new Promise(r=>server.close(r));await db.close();}
+});

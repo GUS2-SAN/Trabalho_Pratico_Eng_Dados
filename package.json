@@ -1,0 +1,23 @@
+{
+  "name": "ufs-engenharia-de-dados", "version": "1.0.0", "private": true, "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "engines": { "node": ">=22.17" },
+  "scripts": {
+    "dev": "concurrently -k -n relacional,nosql,web \"npm run dev -w @ufs/api-relational\" \"npm run dev -w @ufs/api-nosql\" \"npm run dev -w @ufs/web\"",
+    "build": "npm run build --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present && node scripts/check-artifacts.mjs",
+    "test": "npm run test --workspaces --if-present && node --import tsx --test test/*.test.mjs",
+    "test:integration": "node scripts/integration.mjs",
+    "db:relational:reset": "node scripts/database.mjs relational-reset",
+    "db:relational:verify": "node scripts/database.mjs relational-verify",
+    "db:nosql:reset": "node scripts/database.mjs nosql-reset",
+    "db:nosql:verify": "node scripts/database.mjs nosql-verify",
+    "dw:reset": "node scripts/database.mjs dw-reset",
+    "dw:verify": "node scripts/database.mjs dw-verify",
+    "etl:download": "node etl/scripts/download.mjs",
+    "etl:run": "node etl/scripts/run.mjs",
+    "etl:hop": "node etl/scripts/run-hop.mjs"
+  },
+  "dependencies": { "pg": "^8.22.0", "mongoose": "^8.20.2", "csv-parse": "^6.1.0", "dotenv": "^17.4.2" },
+  "devDependencies": { "concurrently": "^9.2.1", "@electric-sql/pglite": "^0.4.2", "mongodb-memory-server": "^10.3.0" }
+}

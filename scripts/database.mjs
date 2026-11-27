@@ -1,0 +1,28 @@
+import 'dotenv/config';
+import { readFile } from 'node:fs/promises';
+import mongoose from 'mongoose';
+import { client } from '../etl/scripts/config.mjs';
+
+const action=process.argv[2];
+const sqlActions={
+ 'relational-reset':['PG_SOURCE',['database/relational/bootstrap.sql','database/relational/universidade.sql','database/relational/post-restore.sql']],
+ 'relational-verify':['PG_SOURCE',['database/relational/verification.sql']],
+ 'dw-reset':['DW',['warehouse/schema.sql','warehouse/staging.sql','warehouse/reset.sql']],
+ 'dw-verify':['DW',['warehouse/validation.sql']]
+};
+if (sqlActions[action]) {
+ const [prefix,files]=sqlActions[action];const db=client(prefix);
+ try {
+  await db.connect();
+  for(const file of files){const result=await db.query(await readFile(file,'utf8'));console.log(file);for(const r of Array.isArray(result)?result:[result])if(r.rows?.length)console.table(r.rows);}
+ }finally{await db.end();}
+}else if(['nosql-reset','nosql-verify'].includes(action)){
+ const {resetNoSql,verifyNoSql}=await import('./nosql-admin.mjs');
+ try{
+  await mongoose.connect(process.env.MONGO_URI||'mongodb://localhost:27017/universidade',{serverSelectionTimeoutMS:10000,autoIndex:false});
+  const db=mongoose.connection.db;
+  if(['admin','config','local'].includes(db.databaseName))throw new Error('Selecione o database acadêmico, nunca admin/config/local.');
+  if(action==='nosql-reset')await resetNoSql(db);
+  await verifyNoSql(db);
+ }finally{await mongoose.disconnect();}
+}else{throw new Error('Ação de banco desconhecida. Use os scripts npm documentados.');}

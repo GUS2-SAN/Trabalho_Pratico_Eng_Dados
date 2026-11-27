@@ -1,0 +1,45 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: universidade
+      POSTGRES_USER: ufs
+      POSTGRES_PASSWORD: local-dev-only
+    ports: ["5432:5432"]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./database/relational/bootstrap.sql:/docker-entrypoint-initdb.d/00-bootstrap.sql:ro
+      - ./database/relational/universidade.sql:/docker-entrypoint-initdb.d/01-universidade.sql:ro
+      - ./database/relational/post-restore.sql:/docker-entrypoint-initdb.d/02-sequences.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ufs -d universidade"]
+      interval: 5s
+      retries: 10
+  mongodb:
+    image: mongo:7
+    ports: ["27017:27017"]
+    volumes: ["mongo-data:/data/db"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      retries: 10
+  warehouse:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: universidade_dw
+      POSTGRES_USER: dw_admin
+      POSTGRES_PASSWORD: local-dev-only
+    ports: ["5433:5432"]
+    volumes:
+      - warehouse-data:/var/lib/postgresql/data
+      - ./warehouse/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./warehouse/staging.sql:/docker-entrypoint-initdb.d/02-staging.sql:ro
+      - ./warehouse/etl-user.sql:/docker-entrypoint-initdb.d/03-etl-user.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dw_admin -d universidade_dw"]
+      interval: 5s
+      retries: 10
+volumes:
+  postgres-data:
+  mongo-data:
+  warehouse-data:
