@@ -8,7 +8,7 @@ npm run db:nosql:reset
 npm run dev -w @ufs/api-nosql
 ```
 
-O reset exige confirmação explícita `ALLOW_DATABASE_RESET=true` e usa o database da URI. Nunca aponte para um banco que precisa ser preservado. `GET /health` consulta o banco de verdade; `GET /api/nosql/stats` conta as quatro entidades.
+`npm run db:nosql:reset` recria as coleções acadêmicas no database da URI, instala validators/índices, aplica o seed oficial e testa as restrições. O comando é a confirmação da reinicialização. `GET /health` consulta o banco de verdade; `GET /api/nosql/stats` conta as quatro entidades.
 
 | Recurso | Chave no GET/PUT/DELETE por ID |
 | --- | --- |

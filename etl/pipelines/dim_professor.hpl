@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pipeline><info><name>dim_professor</name><description>Trabalho prático UFS — integração nativa Apache Hop</description><pipeline_type>Normal</pipeline_type><parameters/><size_rowset>10000</size_rowset><sleep_time_empty>50</sleep_time_empty><sleep_time_full>50</sleep_time_full><unique_connections>N</unique_connections><feedback_shown>Y</feedback_shown><feedback_size>50000</feedback_size><using_thread_priorities>N</using_thread_priorities><shared_objects_file/><capture_transform_performance>N</capture_transform_performance><attributes/></info><notepads/><order></order><transform><name>Executar dim_professor</name><type>ExecSql</type><description/><distribute>Y</distribute><copies>1</copies><partitioning><method>none</method><schema_name/></partitioning><connection>DW</connection><execute_each_row>N</execute_each_row><single_statement>Y</single_statement><replace_variables>N</replace_variables><set_params>N</set_params><quoteString>N</quoteString><sql_from_file/><sql>BEGIN;
+INSERT INTO dw.dim_professor(chave_natural,mat_professor_origem,nome,tipo_jornada_trabalho,formacao,codigo_departamento_lotacao,nome_departamento_lotacao,fonte_origem,id_origem)
+SELECT p.chave_natural,p.mat_professor,p.nome,p.jornada,p.formacao,p.departamento,d.nome,p.fonte,p.id_origem
+FROM dw.v_professor p LEFT JOIN dw.dim_departamento d ON d.cod_depto=p.departamento
+ON CONFLICT(chave_natural) DO UPDATE SET mat_professor_origem=excluded.mat_professor_origem,nome=excluded.nome,
+tipo_jornada_trabalho=excluded.tipo_jornada_trabalho,formacao=excluded.formacao,
+codigo_departamento_lotacao=excluded.codigo_departamento_lotacao,nome_departamento_lotacao=excluded.nome_departamento_lotacao,
+fonte_origem=excluded.fonte_origem,id_origem=excluded.id_origem;
+INSERT INTO dw.dim_professor(chave_natural,mat_professor_origem,nome,fonte_origem,id_origem)
+SELECT DISTINCT chave_professor,chave_professor,
+ CASE WHEN chave_professor LIKE &apos;CSV:SEM_CADASTRO:%&apos; THEN substr(chave_professor,18) ELSE &apos;Não informado&apos; END,
+ &apos;INFERIDO&apos;,chave_professor FROM (SELECT chave_professor FROM dw.v_leciona UNION SELECT &apos;DESCONHECIDO&apos;) x
+ON CONFLICT(chave_natural) DO NOTHING;
+
+COMMIT;</sql><arguments/><attributes/><GUI><xloc>100</xloc><yloc>100</yloc><draw>Y</draw></GUI></transform><transform_error_handling/><attributes/></pipeline>

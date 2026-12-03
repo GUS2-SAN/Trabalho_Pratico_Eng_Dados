@@ -1,0 +1,18 @@
+{
+  "name": "mongo-tls",
+  "connectionType": "STANDARD",
+  "hostname": "${MONGO_HOST}",
+  "port": "${MONGO_PORT}",
+  "dbName": "${MONGO_DATABASE}",
+  "authenticationDatabaseName": "${MONGO_AUTH_DATABASE}",
+  "authenticationUser": "${MONGO_USER}",
+  "authenticationPassword": "${MONGO_PASSWORD}",
+  "authenticationMechanism": "SCRAM_SHA_256",
+  "readPreference": "PRIMARY",
+  "connectTimeoutMs": "10000",
+  "socketTimeoutMs": "120000",
+  "journaled": true,
+  "usingAllReplicaSetMembers": false,
+  "usingSslSocketFactory": true,
+  "appName": "ufs-engenharia-dados"
+}

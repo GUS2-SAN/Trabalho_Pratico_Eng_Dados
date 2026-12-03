@@ -11,7 +11,7 @@ const sqlActions={
  'dw-verify':['DW',['warehouse/validation.sql']]
 };
 if (sqlActions[action]) {
- const [prefix,files]=sqlActions[action];const db=client(prefix);
+ const [prefix,files]=sqlActions[action];const db=client(prefix,{admin:action==='dw-reset'});
  try {
   await db.connect();
   for(const file of files){const result=await db.query(await readFile(file,'utf8'));console.log(file);for(const r of Array.isArray(result)?result:[result])if(r.rows?.length)console.table(r.rows);}
@@ -22,7 +22,7 @@ if (sqlActions[action]) {
   await mongoose.connect(process.env.MONGO_URI||'mongodb://localhost:27017/universidade',{serverSelectionTimeoutMS:10000,autoIndex:false});
   const db=mongoose.connection.db;
   if(['admin','config','local'].includes(db.databaseName))throw new Error('Selecione o database acadêmico, nunca admin/config/local.');
-  if(action==='nosql-reset')await resetNoSql(db);
+  if(action==='nosql-reset'){process.env.ALLOW_DATABASE_RESET='true';await resetNoSql(db);}
   await verifyNoSql(db);
  }finally{await mongoose.disconnect();}
 }else{throw new Error('Ação de banco desconhecida. Use os scripts npm documentados.');}

@@ -1,0 +1,10 @@
+{
+  "name": "local",
+  "description": "Ordem sequencial com interrupção em erro",
+  "defaultSelection": true,
+  "engineRunConfiguration": {
+    "Local": {
+      "safe_mode": true
+    }
+  }
+}

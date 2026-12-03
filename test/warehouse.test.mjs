@@ -10,6 +10,7 @@ test('dump oficial, DW vazio, deduplicação, precedência, notas NULL e recarga
   await db.exec(await readFile('database/relational/universidade.sql','utf8'));
   await db.exec(await readFile('warehouse/schema.sql','utf8'));
   await db.exec(await readFile('warehouse/staging.sql','utf8'));
+  await db.exec(await readFile('warehouse/staging.sql','utf8')); // bootstrap repetível no DW existente
   for(const entity of ['usuario','professor','departamento','disciplina','semestre','turma','leciona','cursa']) {
    const {rows}=await db.query(`SELECT * FROM universidade.${entity}`);
    for(const row of rows) await db.query('INSERT INTO dw.staging_raw(fonte,entidade,payload) VALUES($1,$2,$3)',['RELACIONAL',entity,JSON.stringify(row)]);

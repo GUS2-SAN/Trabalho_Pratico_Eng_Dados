@@ -6,11 +6,11 @@ for (const [name,documents] of Object.entries(seed.collections)) {
   for (const raw of documents) {
     const document = Object.fromEntries(Object.entries(raw).map(([key,value]) => [key,key.startsWith('data_') && value !== null ? new Date(`${value}T00:00:00.000Z`) : value]));
     const filter = Object.fromEntries(naturalKeys[name].map(key => [key,document[key]]));
-    db.getCollection(name).replaceOne(filter,document,{ upsert: true });
+    await db.getCollection(name).replaceOne(filter,document,{ upsert: true });
   }
 }
 for (const [name,key] of [['cursos','idcurso'],['vinculos','idvinculo']]) {
-  const maximum = db.getCollection(name).find().sort({ [key]: -1 }).limit(1).toArray()[0]?.[key] || 0;
-  db.counters.updateOne({ _id: name },{ $max: { value: maximum } },{ upsert: true });
+  const maximum = (await db.getCollection(name).find().sort({ [key]: -1 }).limit(1).toArray())[0]?.[key] || 0;
+  await db.counters.updateOne({ _id: name },{ $max: { value: maximum } },{ upsert: true });
 }
 print(`Seed oficial aplicado. SQL SHA256: ${seed.source_sha256}`);

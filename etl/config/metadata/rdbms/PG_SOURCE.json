@@ -1,0 +1,23 @@
+{
+  "name": "PG_SOURCE",
+  "rdbms": {
+    "POSTGRESQL": {
+      "pluginId": "POSTGRESQL",
+      "pluginName": "PostgreSQL",
+      "accessType": 0,
+      "hostname": "${PG_SOURCE_HOST}",
+      "port": "${PG_SOURCE_PORT}",
+      "databaseName": "${PG_SOURCE_DB}",
+      "username": "${PG_SOURCE_USER}",
+      "password": "${PG_SOURCE_PASSWORD}",
+      "manualUrl": "",
+      "attributes": {
+        "QUOTE_ALL_FIELDS": "N",
+        "FORCE_IDENTIFIERS_TO_LOWERCASE": "N",
+        "FORCE_IDENTIFIERS_TO_UPPERCASE": "N",
+        "EXTRA_OPTION_POSTGRESQL.sslmode": "${PG_SOURCE_SSLMODE}",
+        "EXTRA_OPTION_POSTGRESQL.sslrootcert": "${PG_SOURCE_SSL_CA}"
+      }
+    }
+  }
+}

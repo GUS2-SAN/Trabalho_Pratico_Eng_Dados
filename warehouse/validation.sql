@@ -14,4 +14,5 @@ WHERE p.sk_professor IS NULL OR d.sk_disciplina IS NULL
   OR u.sk_departamento IS NULL OR s.sk_semestre IS NULL;
 SELECT * FROM dw.fato_turma WHERE numero_aprovados+numero_reprovados>numero_discentes_matriculados;
 SELECT fonte_origem,count(*) FROM dw.fato_turma GROUP BY fonte_origem;
-SELECT * FROM dw.linhagem ORDER BY entidade,chave_natural,fonte_origem;
+SELECT fonte_origem,entidade,count(*) FROM dw.linhagem GROUP BY fonte_origem,entidade ORDER BY 1,2;
+SELECT * FROM dw.linhagem ORDER BY entidade,chave_natural,fonte_origem LIMIT 20;

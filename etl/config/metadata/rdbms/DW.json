@@ -1,0 +1,23 @@
+{
+  "name": "DW",
+  "rdbms": {
+    "POSTGRESQL": {
+      "pluginId": "POSTGRESQL",
+      "pluginName": "PostgreSQL",
+      "accessType": 0,
+      "hostname": "${DW_HOST}",
+      "port": "${DW_PORT}",
+      "databaseName": "${DW_DATABASE}",
+      "username": "${DW_USER}",
+      "password": "${DW_PASSWORD}",
+      "manualUrl": "",
+      "attributes": {
+        "QUOTE_ALL_FIELDS": "N",
+        "FORCE_IDENTIFIERS_TO_LOWERCASE": "N",
+        "FORCE_IDENTIFIERS_TO_UPPERCASE": "N",
+        "EXTRA_OPTION_POSTGRESQL.sslmode": "${DW_SSLMODE}",
+        "EXTRA_OPTION_POSTGRESQL.sslrootcert": "${DW_SSL_CA}"
+      }
+    }
+  }
+}

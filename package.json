@@ -15,9 +15,11 @@
     "dw:reset": "node scripts/database.mjs dw-reset",
     "dw:verify": "node scripts/database.mjs dw-verify",
     "etl:download": "node etl/scripts/download.mjs",
-    "etl:run": "node etl/scripts/run.mjs",
-    "etl:hop": "node etl/scripts/run-hop.mjs"
+    "etl:run": "node etl/scripts/run-hop.mjs",
+    "etl:hop": "node etl/scripts/run-hop.mjs",
+    "etl:generate": "node etl/scripts/generate-hop.mjs",
+    "test:csv": "node etl/scripts/verify-full-csv.mjs"
   },
   "dependencies": { "pg": "^8.22.0", "mongoose": "^8.20.2", "csv-parse": "^6.1.0", "dotenv": "^17.4.2" },
-  "devDependencies": { "concurrently": "^9.2.1", "@electric-sql/pglite": "^0.4.2", "mongodb-memory-server": "^10.3.0" }
+  "devDependencies": { "concurrently": "^9.2.1", "@electric-sql/pglite": "^0.4.2", "mongodb-memory-server": "^10.3.0", "tsx": "^4.21.0" }
 }

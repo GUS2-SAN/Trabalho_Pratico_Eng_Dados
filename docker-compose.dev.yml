@@ -35,6 +35,7 @@ services:
       - ./warehouse/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./warehouse/staging.sql:/docker-entrypoint-initdb.d/02-staging.sql:ro
       - ./warehouse/etl-user.sql:/docker-entrypoint-initdb.d/03-etl-user.sql:ro
+      - ./warehouse/dev.sql:/docker-entrypoint-initdb.d/04-dev.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U dw_admin -d universidade_dw"]
       interval: 5s

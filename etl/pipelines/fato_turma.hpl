@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pipeline><info><name>fato_turma</name><description>Trabalho prático UFS — integração nativa Apache Hop</description><pipeline_type>Normal</pipeline_type><parameters/><size_rowset>10000</size_rowset><sleep_time_empty>50</sleep_time_empty><sleep_time_full>50</sleep_time_full><unique_connections>N</unique_connections><feedback_shown>Y</feedback_shown><feedback_size>50000</feedback_size><using_thread_priorities>N</using_thread_priorities><shared_objects_file/><capture_transform_performance>N</capture_transform_performance><attributes/></info><notepads/><order></order><transform><name>Executar fato_turma</name><type>ExecSql</type><description/><distribute>Y</distribute><copies>1</copies><partitioning><method>none</method><schema_name/></partitioning><connection>DW</connection><execute_each_row>N</execute_each_row><single_statement>Y</single_statement><replace_variables>N</replace_variables><set_params>N</set_params><quoteString>N</quoteString><sql_from_file/><sql>BEGIN;
+-- Carga snapshot: remove fatos excluídos das fontes; executada numa transação.
+DELETE FROM dw.fato_turma;
+INSERT INTO dw.fato_turma(chave_turma,sk_professor,sk_disciplina,sk_departamento,sk_semestre,
+ numero_discentes_matriculados,media_notas,numero_aprovados,numero_reprovados,fonte_origem,id_origem)
+WITH turmas AS MATERIALIZED (
+ SELECT chave_turma,cod_disc,ano,periodo,fonte,id_origem,
+ dw.numero(j-&gt;&gt;&apos;matriculados&apos;)::integer matriculados_csv,
+ j-&gt;&gt;&apos;id_turma&apos; id_turma,j-&gt;&apos;professores&apos; professores,j-&gt;&apos;matriculas&apos; matriculas,
+ j-&gt;&gt;&apos;docentes&apos; docentes FROM dw.v_turma
+), nomes_professor AS MATERIALIZED (
+ SELECT dw.codigo(nome) nome,CASE WHEN count(*)=1 THEN min(chave_natural) END chave_natural
+ FROM dw.v_professor WHERE fonte=&apos;CSV_UFS&apos; GROUP BY dw.codigo(nome)
+), leciona AS MATERIALIZED (
+ SELECT t.chave_turma,&apos;OP:&apos;||dw.codigo(l.j-&gt;&gt;&apos;mat_professor&apos;) chave_professor
+ FROM turmas t JOIN dw.raw l ON l.entidade=&apos;leciona&apos; AND l.fonte=t.fonte AND l.j-&gt;&gt;&apos;id_turma&apos;=t.id_turma
+ WHERE t.fonte=&apos;RELACIONAL&apos;
+ UNION
+ SELECT t.chave_turma,&apos;OP:&apos;||dw.codigo(p.value) FROM turmas t,
+ LATERAL jsonb_array_elements_text(coalesce(t.professores,&apos;[]&apos;::jsonb)) p WHERE t.fonte=&apos;MONGODB&apos;
+ UNION
+ SELECT t.chave_turma,coalesce(p.chave_natural,&apos;CSV:SEM_CADASTRO:&apos;||dw.codigo(n.nome))
+ FROM turmas t,LATERAL regexp_split_to_table(t.docentes,&apos;,\s*&apos;) n(nome)
+ LEFT JOIN nomes_professor p ON p.nome=dw.codigo(n.nome)
+ WHERE t.fonte=&apos;CSV_UFS&apos; AND dw.texto(n.nome) IS NOT NULL
+), cursa AS (
+ SELECT t.chave_turma,dw.numero(c.j-&gt;&gt;&apos;nota&apos;) nota FROM turmas t
+ JOIN dw.raw c ON c.entidade=&apos;cursa&apos; AND c.fonte=t.fonte AND c.j-&gt;&gt;&apos;id_turma&apos;=t.id_turma
+ WHERE t.fonte=&apos;RELACIONAL&apos;
+ UNION ALL
+ SELECT t.chave_turma,dw.numero(c.value-&gt;&gt;&apos;nota&apos;) FROM turmas t,
+ LATERAL jsonb_array_elements(coalesce(t.matriculas,&apos;[]&apos;::jsonb)) c WHERE t.fonte=&apos;MONGODB&apos;
+),
+metricas AS MATERIALIZED (
+ SELECT chave_turma,count(*)::integer matriculados,avg(nota) media,
+ count(*) FILTER(WHERE nota&gt;=5)::integer aprovados,count(*) FILTER(WHERE nota&lt;5)::integer reprovados
+ FROM cursa GROUP BY chave_turma
+)
+SELECT t.chave_turma,p.sk_professor,d.sk_disciplina,u.sk_departamento,s.sk_semestre,
+ CASE WHEN t.fonte=&apos;CSV_UFS&apos; THEN t.matriculados_csv ELSE coalesce(m.matriculados,0) END,
+ CASE WHEN t.fonte=&apos;CSV_UFS&apos; THEN NULL ELSE m.media END,
+ CASE WHEN t.fonte=&apos;CSV_UFS&apos; THEN NULL ELSE coalesce(m.aprovados,0) END,
+ CASE WHEN t.fonte=&apos;CSV_UFS&apos; THEN NULL ELSE coalesce(m.reprovados,0) END,
+ t.fonte,t.id_origem
+FROM turmas t
+LEFT JOIN leciona l USING(chave_turma)
+JOIN dw.dim_professor p ON p.chave_natural=coalesce(l.chave_professor,&apos;DESCONHECIDO&apos;)
+JOIN dw.dim_disciplina d ON d.cod_disc=t.cod_disc
+JOIN dw.dim_departamento u ON u.cod_depto=coalesce(d.codigo_departamento_responsavel,&apos;DESCONHECIDO&apos;)
+JOIN dw.dim_semestre s ON s.ano=coalesce(t.ano,0) AND s.periodo=coalesce(t.periodo,0)
+LEFT JOIN metricas m USING(chave_turma);
+DELETE FROM dw.linhagem;
+INSERT INTO dw.linhagem(entidade,chave_natural,fonte_origem,id_origem)
+SELECT DISTINCT entidade,dw.identidade(entidade,fonte,j),fonte,dw.identidade(entidade,fonte,j)
+FROM dw.raw WHERE dw.identidade(entidade,fonte,j) IS NOT NULL
+UNION
+SELECT &apos;leciona&apos;,concat_ws(&apos;|&apos;,r.j-&gt;&gt;&apos;id_turma&apos;,p.value),&apos;MONGODB&apos;,concat_ws(&apos;|&apos;,r.j-&gt;&gt;&apos;id_turma&apos;,p.value)
+FROM dw.raw r,LATERAL jsonb_array_elements_text(coalesce(r.j-&gt;&apos;professores&apos;,&apos;[]&apos;::jsonb)) p
+WHERE r.fonte=&apos;MONGODB&apos; AND r.entidade=&apos;turma&apos;
+UNION
+SELECT &apos;cursa&apos;,concat_ws(&apos;|&apos;,r.j-&gt;&gt;&apos;id_turma&apos;,m.value-&gt;&gt;&apos;mat_estudante&apos;),&apos;MONGODB&apos;,concat_ws(&apos;|&apos;,r.j-&gt;&gt;&apos;id_turma&apos;,m.value-&gt;&gt;&apos;mat_estudante&apos;)
+FROM dw.raw r,LATERAL jsonb_array_elements(coalesce(r.j-&gt;&apos;matriculas&apos;,&apos;[]&apos;::jsonb)) m
+WHERE r.fonte=&apos;MONGODB&apos; AND r.entidade=&apos;turma&apos;
+ON CONFLICT DO NOTHING;
+
+COMMIT;</sql><arguments/><attributes/><GUI><xloc>100</xloc><yloc>100</yloc><draw>Y</draw></GUI></transform><transform_error_handling/><attributes/></pipeline>

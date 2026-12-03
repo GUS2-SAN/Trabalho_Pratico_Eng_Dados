@@ -13,6 +13,7 @@ const download = { downloadDir: process.env.MONGOMS_DOWNLOAD_DIR, version: proce
 async function runShellScripts(uri) {
   await mongoose.connect(uri,{ dbName: 'ufs_script_validation' });
   const database = mongoose.connection.db;
+  const previousReset = process.env.ALLOW_DATABASE_RESET;
   process.env.ALLOW_DATABASE_RESET = 'true';
   let shell;
   try {
@@ -27,7 +28,31 @@ async function runShellScripts(uri) {
     assert.equal(after.professores,15);
     assert.equal(after.turmas,27);
     console.log(`MongoDB scripts reais e seed idempotente: ${JSON.stringify(after)}`);
-  } finally { await database.dropDatabase(); await mongoose.disconnect(); }
+  } finally {
+    if (previousReset === undefined) delete process.env.ALLOW_DATABASE_RESET;
+    else process.env.ALLOW_DATABASE_RESET = previousReset;
+    await database.dropDatabase();
+    await mongoose.disconnect();
+  }
+}
+
+async function runAdminCommands(uri) {
+  const isolated = new URL(uri);
+  isolated.pathname = '/ufs_cli_validation';
+  const env = { ...process.env, MONGO_URI: isolated.toString() };
+  delete env.ALLOW_DATABASE_RESET;
+  for (const action of ['nosql-reset','nosql-verify']) {
+    const code = await new Promise((resolve,reject) => {
+      const child = spawn(process.execPath,['scripts/database.mjs',action],{ cwd: root, env, stdio: 'inherit' });
+      child.once('error',reject);
+      child.once('exit',code => resolve(code));
+    });
+    assert.equal(code,0,`Ação ${action} deve funcionar sem configuração adicional de confirmação.`);
+  }
+  await mongoose.connect(isolated.toString());
+  try { await mongoose.connection.db.dropDatabase(); }
+  finally { await mongoose.disconnect(); }
+  console.log('Comandos db:nosql:reset e db:nosql:verify aprovados sem flag adicional.');
 }
 
 async function runCrud(uri,transactions) {
@@ -48,6 +73,7 @@ try {
   standalone = await MongoMemoryServer.create({ binary: download, instance: { dbName: 'universidade' } });
   console.log('MongoDB standalone iniciado; validando os scripts mongosh e CRUD.');
   await runShellScripts(standalone.getUri());
+  await runAdminCommands(standalone.getUri());
   await runCrud(standalone.getUri(),false);
   await standalone.stop(); standalone = undefined;
   replica = await MongoMemoryReplSet.create({ binary: download, replSet: { count: 1, storageEngine: 'wiredTiger' } });

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pipeline><info><name>stg_postgres</name><description>Trabalho prático UFS — integração nativa Apache Hop</description><pipeline_type>Normal</pipeline_type><parameters/><size_rowset>10000</size_rowset><sleep_time_empty>50</sleep_time_empty><sleep_time_full>50</sleep_time_full><unique_connections>N</unique_connections><feedback_shown>Y</feedback_shown><feedback_size>50000</feedback_size><using_thread_priorities>N</using_thread_priorities><shared_objects_file/><capture_transform_performance>N</capture_transform_performance><attributes/></info><notepads/><order><hop><from>Extrair PostgreSQL</from><to>Gravar staging PostgreSQL</to><enabled>Y</enabled></hop></order><transform><name>Extrair PostgreSQL</name><type>TableInput</type><description/><distribute>Y</distribute><copies>1</copies><partitioning><method>none</method><schema_name/></partitioning><connection>PG_SOURCE</connection><execute_each_row>N</execute_each_row><variables_active>N</variables_active><limit>0</limit><lookup/><sql>SELECT &apos;RELACIONAL&apos;::text AS fonte, &apos;usuario&apos;::text AS entidade, row_to_json(s)::text AS payload FROM (SELECT cpf,nome FROM universidade.usuario) s
+UNION ALL
+SELECT &apos;RELACIONAL&apos;::text AS fonte, &apos;professor&apos;::text AS entidade, row_to_json(s)::text AS payload FROM universidade.professor s
+UNION ALL
+SELECT &apos;RELACIONAL&apos;::text AS fonte, &apos;departamento&apos;::text AS entidade, row_to_json(s)::text AS payload FROM universidade.departamento s
+UNION ALL
+SELECT &apos;RELACIONAL&apos;::text AS fonte, &apos;curso&apos;::text AS entidade, row_to_json(s)::text AS payload FROM universidade.curso s
+UNION ALL
+SELECT &apos;RELACIONAL&apos;::text AS fonte, &apos;estudante&apos;::text AS entidade, row_to_json(s)::text AS payload FROM universidade.estudante s
+UNION ALL
+SELECT &apos;RELACIONAL&apos;::text AS fonte, &apos;vinculo&apos;::text AS entidade, row_to_json(s)::text AS payload FROM universidade.vinculo s
+UNION ALL
+SELECT &apos;RELACIONAL&apos;::text AS fonte, &apos;projeto&apos;::text AS entidade, row_to_json(s)::text AS payload FROM universidade.projeto s
+UNION ALL
+SELECT &apos;RELACIONAL&apos;::text AS fonte, &apos;plano&apos;::text AS entidade, row_to_json(s)::text AS payload FROM universidade.plano s
+UNION ALL
+SELECT &apos;RELACIONAL&apos;::text AS fonte, &apos;disciplina&apos;::text AS entidade, row_to_json(s)::text AS payload FROM universidade.disciplina s
+UNION ALL
+SELECT &apos;RELACIONAL&apos;::text AS fonte, &apos;semestre&apos;::text AS entidade, row_to_json(s)::text AS payload FROM universidade.semestre s
+UNION ALL
+SELECT &apos;RELACIONAL&apos;::text AS fonte, &apos;sala&apos;::text AS entidade, row_to_json(s)::text AS payload FROM universidade.sala s
+UNION ALL
+SELECT &apos;RELACIONAL&apos;::text AS fonte, &apos;horario&apos;::text AS entidade, row_to_json(s)::text AS payload FROM universidade.horario s
+UNION ALL
+SELECT &apos;RELACIONAL&apos;::text AS fonte, &apos;turma&apos;::text AS entidade, row_to_json(s)::text AS payload FROM universidade.turma s
+UNION ALL
+SELECT &apos;RELACIONAL&apos;::text AS fonte, &apos;leciona&apos;::text AS entidade, row_to_json(s)::text AS payload FROM universidade.leciona s
+UNION ALL
+SELECT &apos;RELACIONAL&apos;::text AS fonte, &apos;alocacao&apos;::text AS entidade, row_to_json(s)::text AS payload FROM universidade.alocacao s
+UNION ALL
+SELECT &apos;RELACIONAL&apos;::text AS fonte, &apos;cursa&apos;::text AS entidade, row_to_json(s)::text AS payload FROM universidade.cursa s</sql><attributes/><GUI><xloc>100</xloc><yloc>100</yloc><draw>Y</draw></GUI></transform><transform><name>Gravar staging PostgreSQL</name><type>TableOutput</type><description/><distribute>Y</distribute><copies>1</copies><partitioning><method>none</method><schema_name/></partitioning><connection>DW</connection><schema>dw</schema><table>staging_raw</table><commit>1000</commit><truncate>N</truncate><ignore_errors>N</ignore_errors><use_batch>Y</use_batch><specify_fields>Y</specify_fields><auto_update_table_structure>N</auto_update_table_structure><partitioning_enabled>N</partitioning_enabled><partitioning_daily>N</partitioning_daily><partitioning_monthly>N</partitioning_monthly><tablename_in_field>N</tablename_in_field><tablename_in_table>N</tablename_in_table><return_keys>N</return_keys><fields><field><column_name>fonte</column_name><stream_name>fonte</stream_name></field><field><column_name>entidade</column_name><stream_name>entidade</stream_name></field><field><column_name>payload</column_name><stream_name>payload</stream_name></field></fields><attributes/><GUI><xloc>360</xloc><yloc>100</yloc><draw>Y</draw></GUI></transform><transform_error_handling/><attributes/></pipeline>

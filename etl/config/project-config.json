@@ -1,0 +1,9 @@
+{
+  "metadataBaseFolder": "${PROJECT_HOME}/etl/config/metadata",
+  "unitTestsBasePath": "${PROJECT_HOME}/etl",
+  "dataSetsCsvFolder": "${PROJECT_HOME}/etl/data",
+  "enforcingExecutionInHome": true,
+  "config": {
+    "variables": []
+  }
+}
