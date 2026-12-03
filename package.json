@@ -7,7 +7,7 @@
     "build": "npm run build --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present && node scripts/check-artifacts.mjs",
     "test": "npm run test --workspaces --if-present && node --import tsx --test test/*.test.mjs",
-    "test:integration": "node scripts/integration.mjs",
+    "test:integration": "node --import tsx --test test/relational.test.mjs test/warehouse.test.mjs && node scripts/mongo-integration.mjs",
     "db:relational:reset": "node scripts/database.mjs relational-reset",
     "db:relational:verify": "node scripts/database.mjs relational-verify",
     "db:nosql:reset": "node scripts/database.mjs nosql-reset",
@@ -16,7 +16,6 @@
     "dw:verify": "node scripts/database.mjs dw-verify",
     "etl:download": "node etl/scripts/download.mjs",
     "etl:run": "node etl/scripts/run-hop.mjs",
-    "etl:hop": "node etl/scripts/run-hop.mjs",
     "etl:generate": "node etl/scripts/generate-hop.mjs",
     "test:csv": "node etl/scripts/verify-full-csv.mjs"
   },

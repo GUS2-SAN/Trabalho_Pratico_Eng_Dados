@@ -12,6 +12,7 @@ coverage/
 **/.env.*.local
 !**/.env.example
 *.tsbuildinfo
+**/next-env.d.ts
 *.log
 etl/data/*.csv
 etl/data/manifest.json

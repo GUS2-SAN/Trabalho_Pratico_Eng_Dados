@@ -24,7 +24,7 @@ Arquivos esperados: `departamentos.csv`, `disciplinas.csv`, `professores.csv`, `
 
 ## Executar
 
-Configure `HOP_HOME` com a instalação local do Hop e execute `npm run etl:run`. O launcher prepara o projeto e valida os CSVs antes da carga. `npm run etl:hop` é um alias. Para usar a interface gráfica, cadastre um projeto com home na raiz do repositório e arquivo de configuração `etl/config/project-config.json`, configure um ambiente privado com base em `local.example.json` ou `aws.example.json`, e abra `etl/workflows/carga-completa.hwf`.
+Configure `HOP_HOME` com a instalação local do Hop e execute `npm run etl:run`. O launcher prepara o projeto e valida os CSVs antes da carga. Para usar a interface gráfica, cadastre um projeto com home na raiz do repositório e arquivo de configuração `etl/config/project-config.json`, configure um ambiente privado com base em `local.example.json` ou `aws.example.json`, e abra `etl/workflows/carga-completa.hwf`.
 
 Todos os caminhos internos usam `${PROJECT_HOME}`/`${CSV_DIR}`. Credenciais pertencem ao `.env` ou ao ambiente privado; as conexões versionadas contêm apenas referências a variáveis. `MONGO_URI` é usada pelas APIs e scripts; o launcher a converte para as variáveis da conexão Hop. No GUI, configure `MONGO_HOST`, `MONGO_PORT`, `MONGO_DATABASE`, `MONGO_AUTH_DATABASE`, `MONGO_USER`, `MONGO_PASSWORD` e selecione `MONGO_CONNECTION=mongo` ou `mongo-atlas` para SRV.
 

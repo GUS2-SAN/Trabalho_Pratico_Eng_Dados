@@ -26,6 +26,29 @@ As APIs usam rotas, controllers, serviços, repositórios e validação. `server
 
 O navegador chama o proxy do Next, que encaminha somente recursos permitidos para os endereços configurados no servidor. Nenhuma conexão de banco é enviada ao navegador. Listagens retornam arrays; itens retornam objetos; exclusões retornam 204. Erros seguem `{ "error": { "code": "...", "message": "..." } }`. `/health` consulta o banco de cada API.
 
+A interface usa `/relacional`, `/nosql` e `/dw`. Cada CRUD oferece consulta individual, inclusão, edição, exclusão confirmada, busca e atualização da listagem. As FKs usam selects; ano/semestre é selecionado como par. Dashboards consultam `/stats`; online/offline vem de `/health`. Os endereços `RELATIONAL_API_URL` e `NOSQL_API_URL` pertencem apenas ao servidor Next. Tipos gerados, incluindo `next-env.d.ts`, são recriados por `next dev`, `next build` ou pelo `next typegen` executado no lint e não são versionados.
+
+## Contratos das APIs
+
+| Prefixo | Recurso | Chave do item |
+| --- | --- | --- |
+| `/api/relacional` | `usuarios` | `:cpf` |
+| `/api/relacional` | `professores` | `:matricula` |
+| `/api/relacional` | `turmas` | `:id` |
+| `/api/relacional` | `leciona` | `:idTurma/:matProfessor` |
+| `/api/nosql` | `usuarios` | `:cpf` |
+| `/api/nosql` | `estudantes` | `:mat_estudante` |
+| `/api/nosql` | `cursos` | `:idcurso` |
+| `/api/nosql` | `vinculos` | `:idvinculo` |
+
+Coleções aceitam GET/POST e itens GET/PUT/DELETE. PUT substitui opcionais omitidos por null; chaves e senha ausentes são preservadas. Senhas nunca são retornadas; null explícito remove a senha. Mudanças de chave propagam referências. O atributo acadêmico `senha` não implementa autenticação. IDs numéricos Mongo são gerados atomicamente quando omitidos.
+
+No relacional, professor retorna `nome` e `nome_departamento`; turma retorna `nome_disciplina`; leciona retorna disciplina, professor, número e período. `/departamentos`, `/disciplinas` e `/semestres` são lookups de leitura. CPF segue NUMERIC(13), retorna texto e não exige onze dígitos; matrícula aceita até sete caracteres. O banco garante PK/UNIQUE/FK e cascatas; erros HTTP são traduzidos sem expor consultas ou conexões.
+
+Cada aplicação pode ser executada separadamente com `npm run dev -w @ufs/web`, `@ufs/api-relational` ou `@ufs/api-nosql`; build, lint e test aceitam o mesmo seletor de workspace. A API relacional usa `DATABASE_URL` ou `PGHOST`/`PGPORT`/`PGDATABASE`/`PGUSER`/`PGPASSWORD`; RDS pode usar `PGSSL=true` e `PGSSL_CA`, com verificação TLS. A API Mongo usa `MONGO_URI` e `MONGO_TRANSACTIONS`, conforme a modelagem documental.
+
+Os testes de contrato não precisam de bancos externos. `TEST_DATABASE_URL` habilita a integração PostgreSQL com rollback; sequências podem avançar apesar do rollback. `MONGO_TEST_URI` habilita a integração Mongo, que cria e remove um database `ufs_integration_*`. Sem essas variáveis, essas duas integrações são explicitamente ignoradas no teste comum; `npm run test:integration` usa bancos descartáveis. MongoDB real deve ser hospedado na AWS; Amazon DocumentDB não é assumido como substituto compatível.
+
 ## Integração
 
 `database/` prepara as fontes; `warehouse/` define estrutura, carga e verificação; `etl/` contém os artefatos Apache Hop legíveis e versionados. A ordem é staging → departamento → professor/disciplina/semestre → fato. O DW usa usuário de carga próprio e database separado. Consulte [star-schema.md](star-schema.md) e [etl.md](etl.md) para grão, precedência, normalização e limites das fontes.
