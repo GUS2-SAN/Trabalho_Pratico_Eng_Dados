@@ -45,7 +45,7 @@ export const service = {
       await checkReferences(entity,data,session);
       const result = await repository.insert(entity,data,session);
       // Valores explícitos também avançam o contador para evitar colisões futuras.
-      if (entity === 'cursos' || entity === 'vinculos') await database().collection('counters').updateOne({ _id: entity } as never,{ $max: { value: Number(data[definitions[entity].key]) } },{ upsert: true, session });
+      if (entity === 'cursos' || entity === 'vinculos') await database().collection('counters').updateOne({ _id: entity } as never,{ $max: { value: Math.max(0,Number(data[definitions[entity].key])) } },{ upsert: true, session });
       return present(result);
     });
   },
@@ -61,7 +61,7 @@ export const service = {
       // Replace primeiro valida todos os índices antes de modificar dependências.
       await repository.replace(entity,oldKey,data,session);
       if (newKey !== oldKey) await cascade(entity,oldKey,newKey,session);
-      if (entity === 'cursos' || entity === 'vinculos') await database().collection('counters').updateOne({ _id: entity } as never,{ $max: { value: Number(newKey) } },{ upsert: true, session });
+      if (entity === 'cursos' || entity === 'vinculos') await database().collection('counters').updateOne({ _id: entity } as never,{ $max: { value: Math.max(0,Number(newKey)) } },{ upsert: true, session });
       return present(data);
     });
   },

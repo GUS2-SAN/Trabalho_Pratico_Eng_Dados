@@ -5,6 +5,7 @@ export type Field = {
   label: string;
   kind?: "text" | "number" | "date" | "password" | "array" | "select" | "semester";
   required?: boolean;
+  allowEmpty?: boolean;
   maxLength?: number;
   options?: readonly string[];
   lookup?: string;
@@ -23,11 +24,11 @@ export type Entity = {
 };
 
 const userFields: Field[] = [
-  { name: "cpf", label: "CPF / chave numérica", required: true, maxLength: 14, hint: "Domínio oficial NUMERIC(13)." },
-  { name: "nome", label: "Nome", required: true, maxLength: 100 },
+  { name: "cpf", label: "CPF / chave numérica", required: true, hint: "Domínio oficial NUMERIC(13). A API normaliza a entrada numérica." },
+  { name: "nome", label: "Nome", required: true, allowEmpty: true, maxLength: 100 },
   { name: "data_nascimento", label: "Data de nascimento", kind: "date" },
-  { name: "email", label: "E-mails", kind: "array", hint: "Separe os valores por vírgula." },
-  { name: "telefone", label: "Telefones", kind: "array", hint: "Separe os valores por vírgula." },
+  { name: "email", label: "E-mails", kind: "array", hint: 'Use valores separados por vírgula ou um array JSON. Exemplo: ["a@ufs.br", null]. [] representa um array vazio.' },
+  { name: "telefone", label: "Telefones", kind: "array", hint: 'Use valores separados por vírgula ou um array JSON. Exemplo: ["79999990000", ""]. Vazio representa null.' },
   { name: "login", label: "Login", maxLength: 45 },
   { name: "senha", label: "Senha", kind: "password", maxLength: 32, hint: "Ao editar, deixe vazio para preservar a senha." },
 ];
@@ -45,7 +46,7 @@ const professor: Entity = {
     { name: "salario", label: "Salário" }, { name: "data_admissao", label: "Admissão" },
   ],
   fields: [
-    { name: "mat_professor", label: "Matrícula", required: true, maxLength: 7 },
+    { name: "mat_professor", label: "Matrícula", required: true, allowEmpty: true, maxLength: 7 },
     { name: "cpf", label: "Usuário", kind: "select", ...userLookup },
     { name: "departamento", label: "Departamento", kind: "select", lookup: "departamentos", lookupKey: "cod_depto", lookupLabel: row => `${row.nome} · ${row.cod_depto}` },
     { name: "formacao", label: "Formação", kind: "select", options: ["Graduação", "Especialização", "Mestrado", "Doutorado"] },
@@ -79,7 +80,7 @@ const estudante: Entity = {
   description: "Matrículas acadêmicas com referência ao usuário canônico.",
   columns: [{ name: "mat_estudante", label: "Matrícula" }, { name: "cpf", label: "CPF" }, { name: "mc", label: "MC" }, { name: "ano_ingresso", label: "Ano de ingresso" }],
   fields: [
-    { name: "mat_estudante", label: "Matrícula", required: true, maxLength: 7 },
+    { name: "mat_estudante", label: "Matrícula", required: true, allowEmpty: true, maxLength: 7 },
     { name: "cpf", label: "Usuário", kind: "select", ...userLookup },
     { name: "mc", label: "MC", kind: "number", hint: "Respeita DECIMAL(2) do schema oficial; não há regra adicional de 0 a 10." },
     { name: "ano_ingresso", label: "Ano de ingresso", kind: "number" },
@@ -91,7 +92,7 @@ const curso: Entity = {
   columns: [{ name: "idcurso", label: "ID" }, { name: "nome", label: "Nome" }, { name: "grau", label: "Grau" }, { name: "turno", label: "Turno" }, { name: "campus", label: "Campus" }, { name: "nivel", label: "Nível" }],
   fields: [
     { name: "idcurso", label: "ID do curso", kind: "number", hint: "Deixe vazio na criação para gerar automaticamente." },
-    { name: "nome", label: "Nome", required: true, maxLength: 100 },
+    { name: "nome", label: "Nome", required: true, allowEmpty: true, maxLength: 100 },
     { name: "grau", label: "Grau", kind: "select", options: ["Bacharelado", "Licenciatura Plena"] },
     { name: "turno", label: "Turno", kind: "select", required: true, options: ["Matutino", "Vespertino", "Noturno", "Turno Indefinido"] },
     { name: "campus", label: "Campus", maxLength: 100 },
@@ -124,6 +125,10 @@ export const entities: Record<Mode, Entity[]> = {
 };
 
 export function entityPath(entity: Entity, row: Row): string {
+  if (entity.keys.some(key => ["", ".", ".."].includes(String(row[key])))) {
+    const query = new URLSearchParams(entity.keys.map(key => [key, String(row[key])]));
+    return `${entity.key}?${query.toString()}`;
+  }
   return `${entity.key}/${entity.keys.map(key => encodeURIComponent(String(row[key]))).join("/")}`;
 }
 
@@ -132,25 +137,56 @@ export function formValues(entity: Entity, row: Row | null): Record<string, stri
     if (field.kind === "password") return [field.name, ""];
     if (field.kind === "semester") return [field.name, row?.ano == null && row?.semestre == null ? "" : `${row?.ano ?? ""}|${row?.semestre ?? ""}`];
     const value = row?.[field.name];
-    return [field.name, Array.isArray(value) ? value.join(", ") : value == null ? "" : field.kind === "date" ? String(value).slice(0, 10) : String(value)];
+    if (field.kind === "select") return [field.name, value == null ? "" : JSON.stringify(value)];
+    return [field.name, Array.isArray(value) ? JSON.stringify(value) : value == null ? "" : field.kind === "date" ? String(value).slice(0, 10) : String(value)];
   }));
 }
 
 const numericKeys = new Set(["id_turma", "idcurso", "idvinculo", "curso"]);
-export function serializeForm(entity: Entity, values: Record<string, string>, editing: boolean): Row {
+export function serializeForm(entity: Entity, values: Record<string, string>, editing: boolean, original?: Row): Row {
   const body: Row = {};
+  const initial = original ? formValues(entity, original) : null;
   for (const field of entity.fields) {
     const value = values[field.name] ?? "";
-    if (field.kind === "semester") {
+    if (field.maxLength !== undefined && Array.from(value).length > field.maxLength) {
+      throw new Error(`${field.label}: informe no máximo ${field.maxLength} caracteres.`);
+    }
+    if (field.kind === "password" && editing && !value) {
+      continue;
+    } else if (editing && original && initial && value === initial[field.name] && Object.hasOwn(original, field.name) && field.kind !== "date") {
+      body[field.name] = original[field.name];
+    } else if (field.kind === "select") {
+      if (value === "") {
+        body[field.name] = null;
+      } else {
+        let selected = value;
+        if (value.startsWith('"')) {
+          try { selected = JSON.parse(value) as string; }
+          catch { throw new Error(`${field.label}: selecione uma opção válida.`); }
+        }
+        body[field.name] = numericKeys.has(field.name) ? Number(selected) : selected;
+      }
+    } else if (field.kind === "semester") {
       const [ano, semestre] = value.split("|");
       body.ano = ano ? Number(ano) : null;
       body.semestre = semestre ? Number(semestre) : null;
-    } else if (field.kind === "password" && editing && !value) {
-      continue;
     } else if (!editing && ["id_turma", "idcurso", "idvinculo"].includes(field.name) && value === "") {
       continue;
     } else if (field.kind === "array") {
-      body[field.name] = value === "" ? null : value.split(",").map(item => item.trim()).filter(Boolean);
+      if (value === "") {
+        body[field.name] = null;
+      } else if (value.trimStart().startsWith("[")) {
+        let parsed: unknown;
+        try { parsed = JSON.parse(value); } catch { throw new Error(`${field.label}: informe um array JSON válido.`); }
+        if (!Array.isArray(parsed) || parsed.some(item => item !== null && typeof item !== "string")) {
+          throw new Error(`${field.label}: o array aceita somente textos e null.`);
+        }
+        body[field.name] = parsed;
+      } else {
+        body[field.name] = value.split(",").map(item => item.trim()).filter(Boolean);
+      }
+    } else if (field.name === "salario") {
+      body[field.name] = value === "" ? null : value;
     } else if (field.kind === "number" || numericKeys.has(field.name)) {
       body[field.name] = value === "" ? null : Number(value);
     } else {
@@ -160,10 +196,10 @@ export function serializeForm(entity: Entity, values: Record<string, string>, ed
   return body;
 }
 
-export function displayValue(value: unknown): string {
+export function displayValue(value: unknown, kind?: Field["kind"]): string {
   if (value == null) return "—";
-  if (Array.isArray(value)) return value.length ? value.join(", ") : "[]";
-  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10);
+  if (Array.isArray(value)) return JSON.stringify(value);
+  if (kind === "date" && typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10);
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }

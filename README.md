@@ -16,7 +16,7 @@ Implementar as três partes do trabalho prático: CRUD PostgreSQL, modelagem e C
 | `etl` | Pipelines e workflow Apache Hop, configuração e preparo dos CSVs |
 | `test`, `scripts` | Testes e comandos de operação |
 
-Consulte [arquitetura](docs/arquitetura.md) e [matriz de requisitos](docs/requisitos.md).
+Consulte o [relatório acadêmico e arquitetura](docs/arquitetura.md), a [matriz de requisitos](docs/requisitos.md) e o [guia de estudo](docs/guia-estudo.md). A [declaração de assistência de IA](docs/arquitetura.md#assistência-de-inteligência-artificial) distingue a assistência ocorrida da revisão que os integrantes ainda precisam realizar.
 
 ## 3. Parte 1 — PostgreSQL
 
@@ -32,14 +32,14 @@ PostgreSQL, MongoDB e CSVs oficiais alimentam quatro dimensões e `dw.fato_turma
 
 ## 6. Infraestrutura
 
-O ambiente local usa PostgreSQL em `5432`, MongoDB em `27017` e PostgreSQL DW em `5433`, com volumes persistentes. A entrega acadêmica exige PostgreSQL/DW no AWS RDS e MongoDB na AWS: configure os endpoints, permissões e certificados nos ambientes privados. O workflow nativo do Hop passou em duas execuções locais; a conectividade e o ensaio na AWS dependem do ambiente da avaliação.
+O ambiente local usa PostgreSQL em `5432`, MongoDB em `27017` e PostgreSQL DW em `5433`, com volumes persistentes. A entrega acadêmica exige PostgreSQL/DW no AWS RDS e MongoDB na AWS: siga o [procedimento AWS](docs/aws.md) para conexões, permissões e certificados. As [evidências](docs/validacao.md) distinguem execuções locais de validação na AWS; resultados históricos precisam ser reavaliados após correções.
 
 ## 7. Instalação
 
 Requer Node.js 22.17 ou superior, npm e Docker Compose para os bancos locais. Apache Hop é necessário para a apresentação da Parte 3.
 
 ```powershell
-npm install
+npm ci
 Copy-Item .env.example .env
 Copy-Item apps/api-relational/.env.example apps/api-relational/.env
 Copy-Item apps/api-nosql/.env.example apps/api-nosql/.env
@@ -66,7 +66,7 @@ npm run db:nosql:reset
 npm run dev
 ```
 
-Abra `http://localhost:3000`. APIs: `3001` e `3002`, ambas com `GET /health`. Comandos de restauração: `db:relational:reset`, `db:nosql:reset`, `dw:reset`; eles apagam os dados do destino configurado e exigem as permissões correspondentes. Verificações: `db:relational:verify`, `db:nosql:verify`, `dw:verify`.
+Abra `http://localhost:3000`. APIs: `3001` e `3002`, ambas com `GET /health`. `/dw` apresenta o roteiro; os resultados reais são consultados no PostgreSQL. Comandos de restauração: `db:relational:reset`, `db:nosql:reset`, `dw:reset`; eles apagam os dados do destino configurado e só devem ser executados em ambiente de ensaio autorizado. Verificações: `db:relational:verify`, `db:nosql:verify`, `dw:verify`.
 
 ## 10. Testes
 

@@ -6,12 +6,12 @@ type Context = { params: Promise<{ mode: string; path: string[] }> };
 
 async function forward(request: Request, context: Context): Promise<Response> {
   const { mode, path } = await context.params;
-  if (!allowed[mode]?.has(path[0])) return Response.json({ error: { code: "NOT_FOUND", message: "Rota não encontrada." } }, { status: 404 });
+  if (!Object.hasOwn(allowed, mode) || !allowed[mode].has(path[0])) return Response.json({ error: { code: "NOT_FOUND", message: "Rota não encontrada." } }, { status: 404 });
   const base = mode === "relacional" ? process.env.RELATIONAL_API_URL ?? "http://localhost:3001" : process.env.NOSQL_API_URL ?? "http://localhost:3002";
   const suffix = path[0] === "health" ? "/health" : `/api/${mode}/${path.map(encodeURIComponent).join("/")}`;
-  const url = new URL(`${base.replace(/\/$/, "")}${suffix}`);
-  url.search = new URL(request.url).search;
   try {
+    const url = new URL(`${base.replace(/\/$/, "")}${suffix}`);
+    url.search = new URL(request.url).search;
     const upstream = await fetch(url, {
       method: request.method,
       headers: { "Content-Type": "application/json", Accept: "application/json" },

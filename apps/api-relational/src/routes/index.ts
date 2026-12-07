@@ -13,6 +13,9 @@ export function createRoutes(service: CrudService) {
     const controller = new CrudController(service, entity);
     router.get(`/${entity}`, controller.list);
     router.post(`/${entity}`, controller.create);
+    // Query keys address valid SQL keys that cannot be URL path segments ("", ".", "..").
+    router.put(`/${entity}`, controller.update);
+    router.delete(`/${entity}`, controller.delete);
     const item = entity === "leciona" ? "/leciona/:idTurma/:matProfessor" : `/${entity}/:id`;
     router.get(item, controller.find);
     router.put(item, controller.update);

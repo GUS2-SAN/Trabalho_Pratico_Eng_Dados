@@ -1,6 +1,6 @@
 import { ApiError } from "../errors/ApiError.js";
 import { entities, type EntityName } from "../repositories/entities.js";
-import { FORMACOES, JORNADAS } from "@ufs/shared";
+import { FORMACOES, JORNADAS, normalizeCpf } from "@ufs/shared";
 
 type Parser = (value: unknown, field: string) => unknown;
 function invalid(field: string, message: string): never {
@@ -24,17 +24,16 @@ const int32 = integer(-2147483648, 2147483647);
 const int16 = integer(-32768, 32767);
 
 const cpf: Parser = (value, field) => {
-  if ((typeof value !== "string" && typeof value !== "number") || !/^-?\d{1,13}$/.test(String(value))) {
-    invalid(field, "informe um número inteiro com até 13 dígitos, conforme NUMERIC(13).");
-  }
-  return BigInt(String(value)).toString();
+  try { return normalizeCpf(value); }
+  catch (error) { invalid(field, error instanceof Error ? error.message : "CPF inválido."); }
 };
 
 const finiteNumber: Parser = (value, field) => {
   if ((typeof value !== "number" && typeof value !== "string") || String(value).trim() === "" || !Number.isFinite(Number(value))) {
     invalid(field, "informe um número finito.");
   }
-  return Number(value);
+  // Preserve numeric text so PostgreSQL checks its syntax and range before conversion.
+  return value;
 };
 
 const date: Parser = (value, field) => {

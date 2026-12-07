@@ -3,6 +3,7 @@ import { createReadStream, existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile, readdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'csv-parse/sync';
@@ -11,32 +12,80 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 dotenv({ path: resolve(root, '.env'), quiet: true });
 
 export function parseMongoUri(uri) {
+  if (typeof uri !== 'string' || uri.includes('#')) throw new Error('MONGO_URI inválida. Use mongodb:// ou mongodb+srv://.');
   const match = /^(mongodb(?:\+srv)?):\/\/(?:([^@/?#]*)@)?([^/?#]+)(?:\/([^?]*))?(?:\?(.*))?$/.exec(uri);
   if (!match) throw new Error('MONGO_URI inválida. Use mongodb:// ou mongodb+srv://.');
   const [, protocol, credentials, authority, database, query] = match;
-  const params = new URLSearchParams(query);
+  const params = new Map();
+  const fixedOptions = new Map([
+    ['authmechanism', 'SCRAM-SHA-256'], ['readpreference', 'primary'],
+    ['connecttimeoutms', '10000'], ['sockettimeoutms', '120000'], ['appname', 'ufs-engenharia-dados'],
+  ]);
+  for (const [name, value] of new URLSearchParams(query)) {
+    const key = name.toLowerCase();
+    if (params.has(key)) throw new Error('MONGO_URI contém uma opção repetida.');
+    if (!['authsource', 'tls', 'ssl'].includes(key) && !fixedOptions.has(key)) {
+      throw new Error(`A opção ${/^[a-z][a-z0-9]*$/.test(key) ? key : 'informada'} de MONGO_URI não é representada pelos perfis Hop. Não será ignorada.`);
+    }
+    if (fixedOptions.has(key) && fixedOptions.get(key) !== value) throw new Error(`A opção ${key} diverge da configuração fixa dos perfis MongoDB do Hop.`);
+    if (['tls', 'ssl'].includes(key) && !['true', 'false'].includes(value)) throw new Error('tls/ssl deve usar true ou false em MONGO_URI.');
+    if (key === 'authsource' && !value) throw new Error('authSource não pode ser vazio em MONGO_URI.');
+    params.set(key, value);
+  }
+  if (params.has('tls') && params.has('ssl')) throw new Error('Use somente um dos aliases tls ou ssl em MONGO_URI.');
   const credentialSeparator = credentials?.indexOf(':') ?? -1;
-  const user = credentials === undefined ? '' : decodeURIComponent(credentialSeparator < 0 ? credentials : credentials.slice(0, credentialSeparator));
-  const password = credentials === undefined || credentialSeparator < 0 ? '' : decodeURIComponent(credentials.slice(credentialSeparator + 1));
+  let user, password, dbName;
+  try {
+    user = credentials === undefined ? '' : decodeURIComponent(credentialSeparator < 0 ? credentials : credentials.slice(0, credentialSeparator));
+    password = credentials === undefined || credentialSeparator < 0 ? '' : decodeURIComponent(credentials.slice(credentialSeparator + 1));
+    dbName = decodeURIComponent(database || 'universidade');
+  } catch { throw new Error('MONGO_URI contém escape inválido.'); }
+  if (authority.includes('@') || /[\/\\\0]/.test(dbName)) throw new Error('MONGO_URI contém host ou database inválido.');
+  if (credentials !== undefined && !user) throw new Error('MONGO_URI contém usuário vazio.');
   let host = authority;
   let port = '';
-  if (protocol === 'mongodb' && !authority.includes(',')) {
-    const address = new URL(`mongodb://${authority}`);
-    host = address.hostname;
-    port = address.port || '27017';
-  }
-  const tls = ['true', '1'].includes(params.get('tls') ?? params.get('ssl') ?? '');
+  try {
+    const addresses = authority.split(',').map(server => new URL(`mongodb://${server}`));
+    if (addresses.some(address => !address.hostname || address.username || address.password)) throw new Error();
+    if (protocol === 'mongodb+srv' && (addresses.length !== 1 || addresses[0].port)) throw new Error();
+    if (protocol === 'mongodb' && addresses.length === 1) { host = addresses[0].hostname; port = addresses[0].port || '27017'; }
+  } catch { throw new Error('MONGO_URI contém host ou porta inválido.'); }
+  const tlsOption = params.get('tls') ?? params.get('ssl');
+  if (protocol === 'mongodb+srv' && tlsOption === 'false') throw new Error('O perfil SRV do Hop exige TLS; tls=false não é representado.');
+  if (protocol === 'mongodb+srv' && user && !params.has('authsource')) throw new Error('Informe authSource explicitamente na URI SRV: o launcher não infere opções de registros TXT DNS.');
+  const tls = protocol === 'mongodb+srv' || tlsOption === 'true';
   return {
-    MONGO_HOST: host, MONGO_PORT: port, MONGO_DATABASE: decodeURIComponent(database || 'universidade'),
+    MONGO_HOST: host, MONGO_PORT: port, MONGO_DATABASE: dbName,
     MONGO_USER: user, MONGO_PASSWORD: password,
-    MONGO_AUTH_DATABASE: params.get('authSource') || decodeURIComponent(database || 'admin'),
+    MONGO_AUTH_DATABASE: params.get('authsource') || (database ? dbName : 'admin'),
     MONGO_CONNECTION: protocol === 'mongodb+srv' ? 'mongo-atlas' : tls ? 'mongo-tls' : 'mongo',
   };
 }
 
+export function mongoEnvironment(environment) {
+  const parsed = parseMongoUri(environment.MONGO_URI || 'mongodb://localhost:27017/universidade');
+  for (const [name, value] of Object.entries(parsed)) {
+    if (environment[name] !== undefined && environment[name] !== value) throw new Error(`${name} conflita com MONGO_URI. Configure uma única origem para os parâmetros MongoDB do launcher.`);
+  }
+  return parsed;
+}
+
 export async function preflightCsv(directory) {
   const layout = JSON.parse(await readFile(resolve(root, 'etl/config/csv-layout.json'), 'utf8'));
+  let manifest;
+  try { manifest = JSON.parse(await readFile(resolve(directory, 'manifest.json'), 'utf8')); }
+  catch { throw new Error('manifest.json ausente ou inválido. Execute npm run etl:download antes da carga.'); }
+  if (!Array.isArray(manifest)) throw new Error('Manifesto CSV deve ser uma lista de arquivos.');
+  const entries = new Map();
+  for (const entry of manifest) {
+    if (!entry || typeof entry.file !== 'string' || entries.has(entry.file)) throw new Error('Manifesto CSV contém arquivo inválido ou duplicado.');
+    entries.set(entry.file, entry);
+  }
+  if (entries.size !== layout.length) throw new Error('Manifesto CSV não corresponde aos dez arquivos obrigatórios.');
   for (const spec of layout) {
+    const entry = entries.get(spec.file);
+    if (!entry || entry.entity !== spec.entity || entry.delimiter !== spec.delimiter || JSON.stringify(entry.headers) !== JSON.stringify(spec.headers)) throw new Error(`Manifesto e layout divergentes para ${spec.file}. Prepare novamente os CSVs antes da carga.`);
+    if (typeof entry.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(entry.sha256)) throw new Error(`SHA256 ausente ou inválido no manifest para ${spec.file}.`);
     const filename = resolve(directory, spec.file);
     if (!existsSync(filename)) throw new Error(`CSV obrigatório ausente: ${spec.file}. Execute npm run etl:download ou configure CSV_DIR.`);
     const input = createReadStream(filename, { encoding: 'utf8' });
@@ -45,6 +94,16 @@ export async function preflightCsv(directory) {
     try { for await (const line of reader) { header = line; break; } } finally { reader.close(); input.destroy(); }
     const actual = parse(header ?? '', { bom: true, delimiter: spec.delimiter, skip_empty_lines: true })[0];
     if (!actual || JSON.stringify(actual) !== JSON.stringify(spec.headers)) throw new Error(`Cabeçalho divergente em ${spec.file}. Atualize o layout e regenere os pipelines antes da carga.`);
+    const hash = createHash('sha256');
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    try {
+      for await (const chunk of createReadStream(filename)) { hash.update(chunk); decoder.decode(chunk, { stream: true }); }
+      decoder.decode();
+    } catch (error) {
+      if (error instanceof TypeError) throw new Error(`Codificação UTF-8 inválida em ${spec.file}. Prepare novamente os CSVs.`);
+      throw error;
+    }
+    if (hash.digest('hex') !== entry.sha256.toLowerCase()) throw new Error(`Hash SHA256 divergente do manifest em ${spec.file}. A carga não foi iniciada.`);
   }
   return layout.length;
 }
@@ -60,8 +119,8 @@ export async function launchHop({ environment = process.env, file = resolve(root
     ...environment,
     PG_SOURCE_HOST: 'localhost', PG_SOURCE_PORT: '5432', PG_SOURCE_DB: 'universidade', PG_SOURCE_USER: 'ufs', PG_SOURCE_PASSWORD: '',
     DW_HOST: 'localhost', DW_PORT: '5433', DW_DATABASE: 'universidade_dw', DW_USER: 'ufs_etl', DW_PASSWORD: '',
-    ...parseMongoUri(environment.MONGO_URI || 'mongodb://localhost:27017/universidade'),
     ...Object.fromEntries(Object.entries(environment).filter(([, value]) => value !== undefined)),
+    ...mongoEnvironment(environment),
     PROJECT_HOME: root,
     CSV_DIR: resolve(root, environment.CSV_DIR || 'etl/data'),
     PG_SOURCE_SSLMODE: environment.PG_SOURCE_SSLMODE || (environment.PG_SOURCE_SSL === 'true' ? 'verify-full' : 'disable'),
@@ -69,7 +128,7 @@ export async function launchHop({ environment = process.env, file = resolve(root
     PG_SOURCE_SSL_CA: environment.PG_SOURCE_SSL_CA || '', DW_SSL_CA: environment.DW_SSL_CA || '',
   };
   const count = await preflightCsv(env.CSV_DIR);
-  if (checkOnly) { console.log(`Pré-carga verificada: Hop, plugin MongoDB e ${count} CSVs com cabeçalhos oficiais.`); return 0; }
+  if (checkOnly) { console.log(`Pré-carga verificada: Hop, plugin MongoDB e ${count} CSVs com manifest, SHA256 e cabeçalhos oficiais.`); return 0; }
   const configDirectory = resolve(root, '.cache/hop-launch');
   await mkdir(configDirectory, { recursive: true });
   // This local configuration contains paths only; credentials remain in the child environment.

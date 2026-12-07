@@ -18,12 +18,19 @@ export const domains = {
   nivel: [...NIVEIS],
   status: [...STATUS_ESTUDANTE]
 };
-const text = (max: number) => ({ type: String, maxlength: max, default: null });
+const text = (max: number, required = false) => ({
+  type: String,
+  ...(required ? { required: true } : { default: null }),
+  validate: {
+    validator: (value: string | null) => value === null || ([...value].length <= max && !value.includes('\0')),
+    message: `O texto deve ter no máximo ${max} caracteres e não pode conter o caractere nulo.`
+  }
+});
 const options = { strict: 'throw', versionKey: false, autoIndex: false } as const;
 const schemas = {
-  usuarios: new Schema({ cpf: { type: String, required: true }, nome: { type: String, required: true, maxlength: 100 }, data_nascimento: { type: Date, default: null }, email: { type: [String], default: null }, telefone: { type: [String], default: null }, login: text(45), senha: text(32) }, options),
-  estudantes: new Schema({ mat_estudante: { type: String, required: true, maxlength: 7 }, cpf: text(14), mc: { type: Number, default: null }, ano_ingresso: { type: Number, default: null } }, options),
-  cursos: new Schema({ idcurso: { type: Number, required: true }, nome: { type: String, required: true, maxlength: 100 }, grau: { type: String, enum: [...domains.grau,null], default: null }, turno: { type: String, required: true, enum: domains.turno }, campus: text(100), nivel: { type: String, enum: [...domains.nivel,null], default: null } }, options),
+  usuarios: new Schema({ cpf: { type: String, required: true }, nome: text(100,true), data_nascimento: { type: Date, default: null }, email: { type: [String], default: null }, telefone: { type: [String], default: null }, login: text(45), senha: text(32) }, options),
+  estudantes: new Schema({ mat_estudante: text(7,true), cpf: text(14), mc: { type: Number, default: null }, ano_ingresso: { type: Number, default: null } }, options),
+  cursos: new Schema({ idcurso: { type: Number, required: true }, nome: text(100,true), grau: { type: String, enum: [...domains.grau,null], default: null }, turno: { type: String, required: true, enum: domains.turno }, campus: text(100), nivel: { type: String, enum: [...domains.nivel,null], default: null } }, options),
   vinculos: new Schema({ idvinculo: { type: Number, required: true }, mat_estudante: text(7), curso: { type: Number, default: null }, data_entrada: { type: Date, default: null }, status: { type: String, enum: [...domains.status,null], default: null }, data_saida: { type: Date, default: null } }, options)
 };
 export const models = Object.fromEntries(Object.entries(schemas).map(([name,schema]) => [name,mongoose.model(`Ufs_${name}`,schema,name)]));

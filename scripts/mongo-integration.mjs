@@ -18,7 +18,14 @@ async function runShellScripts(uri) {
   let shell;
   try {
     shell = await resetNoSql(database);
-    await verifyNoSql(database);
+    // A verificação não pode remover um documento anterior que use o antigo
+    // identificador fixo de um probe. O fixture é retirado somente por este teste.
+    const previousId = '__test_missing_nome';
+    await database.collection('cursos').insertOne({ _id: previousId, idcurso: -2147483646, nome: 'Registro preexistente à verificação', turno: 'Noturno' });
+    try {
+      await verifyNoSql(database);
+      assert.ok(await database.collection('cursos').findOne({ _id: previousId }),'A verificação apagou um documento preexistente.');
+    } finally { await database.collection('cursos').deleteOne({ _id: previousId }); }
     // Replay the seed: all keys must remain unique and the quantities unchanged.
     const before = Object.fromEntries(await Promise.all(shell.context.ufsCollections.map(async name => [name,await database.collection(name).countDocuments()])));
     await shell.load('database/nosql/04-seed.js');
@@ -67,6 +74,19 @@ async function runCrud(uri,transactions) {
   assert.equal(result,0,`MongoDB CRUD suite failed (transactions=${transactions}).`);
 }
 
+async function requireTransactionsRejectsStandalone(uri) {
+  const code = "import assert from 'node:assert/strict'; import mongoose from 'mongoose'; import { connectDatabase } from './apps/api-nosql/src/database/connection.ts'; await assert.rejects(connectDatabase(), /required exige replica set/); assert.equal(mongoose.connection.readyState, 0);";
+  const result = await new Promise((resolve,reject) => {
+    const child = spawn(process.execPath,['--import','tsx','--input-type=module','-e',code],{
+      cwd: root, stdio: 'inherit', env: { ...process.env, MONGO_URI: uri, MONGO_TRANSACTIONS: 'required' }
+    });
+    child.once('error',reject);
+    child.once('exit',resolve);
+  });
+  assert.equal(result,0,'O perfil required deve recusar standalone antes de aceitar mutações.');
+  console.log('Perfil final required recusa MongoDB standalone, conforme documentado.');
+}
+
 let standalone;
 let replica;
 try {
@@ -74,6 +94,7 @@ try {
   console.log('MongoDB standalone iniciado; validando os scripts mongosh e CRUD.');
   await runShellScripts(standalone.getUri());
   await runAdminCommands(standalone.getUri());
+  await requireTransactionsRejectsStandalone(standalone.getUri());
   await runCrud(standalone.getUri(),false);
   await standalone.stop(); standalone = undefined;
   replica = await MongoMemoryReplSet.create({ binary: download, replSet: { count: 1, storageEngine: 'wiredTiger' } });

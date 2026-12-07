@@ -2,14 +2,14 @@
 
 ## Preparar
 
-1. Configure as conexões privadas AWS, o projeto/ambiente Hop e os CSVs conforme [ETL](etl.md). Confirme as regras de rede e o usuário `ufs_etl`.
+1. Escolha um ambiente de ensaio autorizado, separado de dados compartilhados que devam ser preservados. Configure as conexões privadas conforme [AWS](aws.md), o projeto/ambiente Hop e os CSVs conforme [ETL](etl.md). Confirme as regras de rede e o usuário `ufs_etl`. Não execute os resets abaixo em um ambiente compartilhado sem autorização explícita.
 2. Execute `npm run build`, `npm run lint`, `npm run test` e `npm run test:integration`. Inicie `npm run dev` e abra `http://localhost:3000`.
 3. Mantenha abertas as consultas PostgreSQL da fonte, MongoDB e PostgreSQL do DW. Não restaure os bancos durante o CRUD: o reset apaga alterações.
 4. Confira `/health` das APIs em `http://localhost:3001/health` e `http://localhost:3002/health`. Ambos devem responder 200; o dashboard deve mostrar online.
 
 ## Parte 1 — PostgreSQL
 
-Selecione **Parte 1 / PostgreSQL**. Use identificadores ainda livres e anote o ID da turma gerada.
+Selecione **Parte 1 / PostgreSQL**. Antes de criar, confirme que os identificadores de exemplo estão livres; se houver conflito, escolha outros e ajuste as consultas. Anote o ID da turma gerada.
 
 | Tela | Criar | Demonstrar |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ SELECT * FROM universidade.turma WHERE numero IN (9901, 9902);
 SELECT * FROM universidade.leciona WHERE mat_professor = 'DEMO001';
 ```
 
-Demonstre um erro de chave duplicada. Para FKs, enums e matrícula com oito caracteres, use os testes da API: a interface limita a matrícula e oferece apenas referências e valores válidos nos selects. Exclua a associação, a turma, o professor e o usuário, nessa ordem, mostrando os SELECTs vazios. Recrie esse conjunto antes da ETL para demonstrar que registros novos também alimentam a integração.
+Demonstre um erro de chave duplicada. Para FKs, enums e matrícula com oito caracteres, use os testes da API: a interface também valida o limite da matrícula e oferece referências existentes e valores de enum nos selects. Arrays podem ser editados como JSON: `[]`, `[""]`, `["valor,com,vírgula", null]` e campo vazio representam valores distintos. Edite apenas o nome e confira que arrays e textos existentes sem alteração foram preservados. Exclua a associação, a turma, o professor e o usuário, nessa ordem, mostrando os SELECTs vazios. Recrie esse conjunto antes da ETL para demonstrar que registros novos também alimentam a integração.
 
 ## Parte 2 — MongoDB
 
@@ -49,16 +49,16 @@ db.cursos.find({nome: "Curso Demonstração"})
 db.vinculos.find({mat_estudante: "DEMO002"})
 ```
 
-Mostre a edição de uma chave e a propagação às referências. Exclua o curso: o vínculo deve permanecer com `curso: null`. Exclua vínculo, estudante e usuário e confirme a remoção. Se quiser conservar exemplos na staging, recrie-os antes da carga. Abra [modelagem](mongodb-modeling.md), o validator da coleção e os índices; execute `npm run db:nosql:verify` para mostrar rejeições de domínio/duplicatas e a auditoria de referências. Referências inexistentes são rejeitadas pela API, não por uma FK nativa do MongoDB.
+Mostre a edição de uma chave e a propagação às referências; anote a nova chave e use-a nas consultas e na limpeza. Exclua o curso: o vínculo deve permanecer com `curso: null`. Exclua vínculo, estudante e usuário e confirme a remoção. Se quiser conservar exemplos na staging, recrie-os antes da carga. Abra [modelagem](mongodb-modeling.md), o validator da coleção e os índices; execute `npm run db:nosql:verify` para mostrar rejeições de domínio/duplicatas e a auditoria de referências. Referências inexistentes são rejeitadas pela API, não por uma FK nativa do MongoDB.
 
 ## Parte 3 — Apache Hop
 
-1. Execute `npm run dw:reset`, que usa `DW_ADMIN_USER`/`DW_ADMIN_PASSWORD`. O workflow continua usando `ufs_etl`, sem TRUNCATE nem CREATE.
+1. Confira novamente o database de ensaio autorizado e execute `npm run dw:reset`, que usa `DW_ADMIN_USER`/`DW_ADMIN_PASSWORD`. O workflow continua usando `ufs_etl`, sem TRUNCATE nem CREATE.
 2. Mostre que `dw.dim_professor`, `dw.dim_disciplina`, `dw.dim_departamento`, `dw.dim_semestre` e `dw.fato_turma` estão vazias.
 3. No Apache Hop, abra [carga-completa.hwf](../etl/workflows/carga-completa.hwf), selecione o ambiente configurado e execute. Aguarde staging, dimensões e fato concluírem sem erros. `npm run etl:run` também invoca esse mesmo workflow no runtime nativo do Hop.
 4. Execute `npm run dw:verify` ou [validation.sql](../warehouse/validation.sql). Mostre contagens, origens e a ausência de duplicatas, FKs quebradas e métricas inconsistentes.
 5. Consulte as dimensões e a fato. Identifique o professor e a turma criados no CRUD relacional pela chave de origem e confirme o registro na staging/linhagem. Dados sem associação analítica não devem criar fatos fictícios.
-6. Mostre uma turma com nota nula: ela conta como matriculado, mas não como aprovado/reprovado e não entra na média. Para CSVs sem notas, média/aprovados/reprovados ficam nulos.
+6. Mostre uma matrícula com nota nula: ela conta como matriculado, mas não como aprovado/reprovado e não entra na média. Se nenhuma nota da turma estiver disponível, média/aprovados/reprovados ficam NULL. Com notas disponíveis, zero aprovados ou reprovados é um resultado calculado. Para CSVs sem notas, as métricas de notas permanecem NULL.
 7. Explique que uma turma com dois professores gera duas linhas com métricas repetidas; somar essas linhas sem considerar o grão duplica o total da turma. Execute o workflow novamente e mostre que a quantidade não cresce por duplicação.
 
 ```sql
@@ -73,3 +73,5 @@ WHERE numero_aprovados + numero_reprovados > numero_discentes_matriculados;
 ```
 
 A última consulta deve retornar zero linhas. Registre o log Hop e as contagens do ensaio no ambiente AWS antes de considerar a apresentação pronta.
+
+`/dw` é um roteiro e não informa conexão ou métricas em tempo real. Use os SELECTs no database correto; ausência de resultado no navegador não é evidência de DW vazio. Após o ensaio, remova somente os registros de demonstração identificados, pela ordem indicada nos CRUDs; não use reset como limpeza de um ambiente compartilhado. O diagnóstico de API, rede, SSL, MongoDB, CSVs, plugins e permissões está no [procedimento AWS e de operação](aws.md).

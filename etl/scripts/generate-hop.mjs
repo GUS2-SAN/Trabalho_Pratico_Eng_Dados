@@ -42,7 +42,7 @@ const postgresSql = postgresEntities.map(entity => {
   // The academic password does not participate in analytics or staging.
   const table = entity === 'usuario' ? '(SELECT cpf,nome FROM universidade.usuario)' : `universidade.${entity}`;
   return `SELECT 'RELACIONAL'::text AS fonte, '${entity}'::text AS entidade, row_to_json(s)::text AS payload FROM ${table} s`;
-}).join('\nUNION ALL\n');
+}).join('\nUNION ALL\n') + "\nUNION ALL\nSELECT 'RELACIONAL'::text, '_extracao'::text, '{\"completa\":true}'::text";
 pipeline('stg_postgres', [
   transform('Extrair PostgreSQL', 'TableInput', '<connection>PG_SOURCE</connection><execute_each_row>N</execute_each_row><variables_active>N</variables_active><limit>0</limit><lookup/>' + tag('sql', postgresSql)),
   stageOutput('Gravar staging PostgreSQL', 1, 0),

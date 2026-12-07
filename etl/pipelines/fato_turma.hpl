@@ -7,17 +7,18 @@ INSERT INTO dw.fato_turma(chave_turma,sk_professor,sk_disciplina,sk_departamento
 WITH turmas AS MATERIALIZED (
  SELECT chave_turma,cod_disc,ano,periodo,fonte,id_origem,
  dw.numero(j-&gt;&gt;&apos;matriculados&apos;)::integer matriculados_csv,
+ jsonb_typeof(j-&gt;&apos;matriculas&apos;)=&apos;array&apos; matriculas_conhecidas,
  j-&gt;&gt;&apos;id_turma&apos; id_turma,j-&gt;&apos;professores&apos; professores,j-&gt;&apos;matriculas&apos; matriculas,
  j-&gt;&gt;&apos;docentes&apos; docentes FROM dw.v_turma
 ), nomes_professor AS MATERIALIZED (
  SELECT dw.codigo(nome) nome,CASE WHEN count(*)=1 THEN min(chave_natural) END chave_natural
  FROM dw.v_professor WHERE fonte=&apos;CSV_UFS&apos; GROUP BY dw.codigo(nome)
 ), leciona AS MATERIALIZED (
- SELECT t.chave_turma,&apos;OP:&apos;||dw.codigo(l.j-&gt;&gt;&apos;mat_professor&apos;) chave_professor
+ SELECT t.chave_turma,dw.chave_operacional(&apos;professor&apos;,l.j-&gt;&gt;&apos;mat_professor&apos;,t.fonte) chave_professor
  FROM turmas t JOIN dw.raw l ON l.entidade=&apos;leciona&apos; AND l.fonte=t.fonte AND l.j-&gt;&gt;&apos;id_turma&apos;=t.id_turma
  WHERE t.fonte=&apos;RELACIONAL&apos;
  UNION
- SELECT t.chave_turma,&apos;OP:&apos;||dw.codigo(p.value) FROM turmas t,
+ SELECT t.chave_turma,dw.chave_operacional(&apos;professor&apos;,p.value,t.fonte) FROM turmas t,
  LATERAL jsonb_array_elements_text(coalesce(t.professores,&apos;[]&apos;::jsonb)) p WHERE t.fonte=&apos;MONGODB&apos;
  UNION
  SELECT t.chave_turma,coalesce(p.chave_natural,&apos;CSV:SEM_CADASTRO:&apos;||dw.codigo(n.nome))
@@ -33,15 +34,16 @@ WITH turmas AS MATERIALIZED (
  LATERAL jsonb_array_elements(coalesce(t.matriculas,&apos;[]&apos;::jsonb)) c WHERE t.fonte=&apos;MONGODB&apos;
 ),
 metricas AS MATERIALIZED (
- SELECT chave_turma,count(*)::integer matriculados,avg(nota) media,
+ SELECT chave_turma,count(*)::integer matriculados,count(nota)::integer notas_disponiveis,avg(nota) media,
  count(*) FILTER(WHERE nota&gt;=5)::integer aprovados,count(*) FILTER(WHERE nota&lt;5)::integer reprovados
  FROM cursa GROUP BY chave_turma
 )
 SELECT t.chave_turma,p.sk_professor,d.sk_disciplina,u.sk_departamento,s.sk_semestre,
- CASE WHEN t.fonte=&apos;CSV_UFS&apos; THEN t.matriculados_csv ELSE coalesce(m.matriculados,0) END,
+ CASE WHEN t.fonte=&apos;CSV_UFS&apos; THEN t.matriculados_csv
+ ELSE coalesce(m.matriculados,CASE WHEN t.fonte=&apos;RELACIONAL&apos; OR t.matriculas_conhecidas THEN 0 END) END,
  CASE WHEN t.fonte=&apos;CSV_UFS&apos; THEN NULL ELSE m.media END,
- CASE WHEN t.fonte=&apos;CSV_UFS&apos; THEN NULL ELSE coalesce(m.aprovados,0) END,
- CASE WHEN t.fonte=&apos;CSV_UFS&apos; THEN NULL ELSE coalesce(m.reprovados,0) END,
+ CASE WHEN t.fonte&lt;&gt;&apos;CSV_UFS&apos; AND m.notas_disponiveis&gt;0 THEN m.aprovados END,
+ CASE WHEN t.fonte&lt;&gt;&apos;CSV_UFS&apos; AND m.notas_disponiveis&gt;0 THEN m.reprovados END,
  t.fonte,t.id_origem
 FROM turmas t
 LEFT JOIN leciona l USING(chave_turma)

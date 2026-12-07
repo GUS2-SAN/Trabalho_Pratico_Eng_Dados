@@ -36,6 +36,7 @@ if (isMainThread) {
 } else {
   const { PGlite } = await import('@electric-sql/pglite');
   const { parse } = await import('csv-parse/sync');
+  const { preflightCsv } = await import('./run-hop.mjs');
   const db = new PGlite();
   const report = (stage, data = {}) => parentPort.postMessage({ stage, ...data });
   const run = async (stage, action) => {
@@ -47,6 +48,7 @@ if (isMainThread) {
   };
   try {
     const csvDir = resolve(root, process.env.CSV_DIR || 'etl/data');
+    await run('preflight', async () => ({ files: await preflightCsv(csvDir) }));
     const manifest = JSON.parse(await readFile(resolve(csvDir, 'manifest.json'), 'utf8'));
     await run('schema', async () => {
       for (const file of ['schema.sql', 'staging.sql']) await db.exec(await readFile(resolve(root, 'warehouse', file), 'utf8'));
@@ -58,7 +60,7 @@ if (isMainThread) {
         if (!spec) throw new Error(`CSV obrigatório ausente no manifest: ${name}`);
         const content = await readFile(resolve(csvDir, name), 'utf8');
         const hash = createHash('sha256').update(content).digest('hex');
-        if (spec.sha256 && hash !== spec.sha256) throw new Error(`Hash do CSV diverge do manifest: ${name}`);
+        if (hash !== spec.sha256.toLowerCase()) throw new Error(`Hash do CSV diverge do manifest: ${name}`);
         const rows = parse(content, { columns: true, bom: true, delimiter: spec.delimiter || ',', skip_empty_lines: true });
         for (let offset = 0; offset < rows.length; offset += 2000) {
           await db.query("INSERT INTO dw.staging_raw(fonte,entidade,payload) SELECT 'CSV_UFS',$1,value::text FROM jsonb_array_elements($2::jsonb)", [spec.entity, JSON.stringify(rows.slice(offset, offset + 2000))]);

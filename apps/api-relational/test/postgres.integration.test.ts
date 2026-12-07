@@ -42,6 +42,27 @@ test("PostgreSQL real: CRUD, UNIQUE, FK, CASCADE e SET NULL no schema oficial", 
     const created = await turmaResponse.json();
     assert.equal((await request("/turmas", "POST", turma)).status, 409);
     assert.equal((await request("/turmas", "POST", { ...turma, numero: 2, semestre: 2 })).status, 422);
+    const occupiedId = Number((await client.query("SELECT last_value + 1 AS next_id FROM universidade.seq_turma")).rows[0].next_id);
+    assert.equal((await request("/turmas", "POST", { ...turma, id_turma: occupiedId, numero: 10001 })).status, 201);
+    const afterManual = await request("/turmas", "POST", { ...turma, numero: 10002 });
+    assert.equal(afterManual.status, 201);
+    assert.equal((await afterManual.json()).id_turma, occupiedId + 1);
+    assert.equal((await request("/turmas", "POST", { ...turma, numero: 10001 })).status, 409);
+    for (const key of ["", ".", ".."]) {
+      const professorQuery = "/professores?" + new URLSearchParams({ mat_professor: key });
+      const associationQuery = "/leciona?" + new URLSearchParams({ id_turma: String(created.id_turma), mat_professor: key });
+      assert.equal((await request("/professores", "POST", { mat_professor: key })).status, 201);
+      assert.equal((await (await request(professorQuery)).json()).mat_professor, key);
+      assert.equal((await request(professorQuery, "PUT", { salario: "100.25" })).status, 200);
+      assert.equal((await request("/leciona", "POST", { id_turma: created.id_turma, mat_professor: key })).status, 201);
+      assert.equal((await request(associationQuery)).status, 200);
+      assert.equal((await request(associationQuery, "PUT", {})).status, 200);
+      assert.equal((await request(associationQuery, "DELETE")).status, 204);
+      assert.equal((await request(professorQuery, "DELETE")).status, 204);
+    }
+    for (const input of ["1e-1000", "0b10"]) {
+      assert.equal((await request("/professores", "POST", { mat_professor: "ZTST003", salario: input })).status, 422);
+    }
     const association = { id_turma: created.id_turma, mat_professor: "ZTST001" };
     assert.equal((await request("/leciona", "POST", association)).status, 201);
     assert.equal((await request("/leciona", "POST", association)).status, 409);

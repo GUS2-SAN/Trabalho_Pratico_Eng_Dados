@@ -5,17 +5,18 @@ INSERT INTO dw.fato_turma(chave_turma,sk_professor,sk_disciplina,sk_departamento
 WITH turmas AS MATERIALIZED (
  SELECT chave_turma,cod_disc,ano,periodo,fonte,id_origem,
  dw.numero(j->>'matriculados')::integer matriculados_csv,
+ jsonb_typeof(j->'matriculas')='array' matriculas_conhecidas,
  j->>'id_turma' id_turma,j->'professores' professores,j->'matriculas' matriculas,
  j->>'docentes' docentes FROM dw.v_turma
 ), nomes_professor AS MATERIALIZED (
  SELECT dw.codigo(nome) nome,CASE WHEN count(*)=1 THEN min(chave_natural) END chave_natural
  FROM dw.v_professor WHERE fonte='CSV_UFS' GROUP BY dw.codigo(nome)
 ), leciona AS MATERIALIZED (
- SELECT t.chave_turma,'OP:'||dw.codigo(l.j->>'mat_professor') chave_professor
+ SELECT t.chave_turma,dw.chave_operacional('professor',l.j->>'mat_professor',t.fonte) chave_professor
  FROM turmas t JOIN dw.raw l ON l.entidade='leciona' AND l.fonte=t.fonte AND l.j->>'id_turma'=t.id_turma
  WHERE t.fonte='RELACIONAL'
  UNION
- SELECT t.chave_turma,'OP:'||dw.codigo(p.value) FROM turmas t,
+ SELECT t.chave_turma,dw.chave_operacional('professor',p.value,t.fonte) FROM turmas t,
  LATERAL jsonb_array_elements_text(coalesce(t.professores,'[]'::jsonb)) p WHERE t.fonte='MONGODB'
  UNION
  SELECT t.chave_turma,coalesce(p.chave_natural,'CSV:SEM_CADASTRO:'||dw.codigo(n.nome))
@@ -31,15 +32,16 @@ WITH turmas AS MATERIALIZED (
  LATERAL jsonb_array_elements(coalesce(t.matriculas,'[]'::jsonb)) c WHERE t.fonte='MONGODB'
 ),
 metricas AS MATERIALIZED (
- SELECT chave_turma,count(*)::integer matriculados,avg(nota) media,
+ SELECT chave_turma,count(*)::integer matriculados,count(nota)::integer notas_disponiveis,avg(nota) media,
  count(*) FILTER(WHERE nota>=5)::integer aprovados,count(*) FILTER(WHERE nota<5)::integer reprovados
  FROM cursa GROUP BY chave_turma
 )
 SELECT t.chave_turma,p.sk_professor,d.sk_disciplina,u.sk_departamento,s.sk_semestre,
- CASE WHEN t.fonte='CSV_UFS' THEN t.matriculados_csv ELSE coalesce(m.matriculados,0) END,
+ CASE WHEN t.fonte='CSV_UFS' THEN t.matriculados_csv
+ ELSE coalesce(m.matriculados,CASE WHEN t.fonte='RELACIONAL' OR t.matriculas_conhecidas THEN 0 END) END,
  CASE WHEN t.fonte='CSV_UFS' THEN NULL ELSE m.media END,
- CASE WHEN t.fonte='CSV_UFS' THEN NULL ELSE coalesce(m.aprovados,0) END,
- CASE WHEN t.fonte='CSV_UFS' THEN NULL ELSE coalesce(m.reprovados,0) END,
+ CASE WHEN t.fonte<>'CSV_UFS' AND m.notas_disponiveis>0 THEN m.aprovados END,
+ CASE WHEN t.fonte<>'CSV_UFS' AND m.notas_disponiveis>0 THEN m.reprovados END,
  t.fonte,t.id_origem
 FROM turmas t
 LEFT JOIN leciona l USING(chave_turma)

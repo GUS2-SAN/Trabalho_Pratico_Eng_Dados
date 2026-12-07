@@ -20,11 +20,15 @@ export class CrudRepository {
     const entity = entities[entityName];
     const columns = entity.columns.filter(column => Object.hasOwn(data, column));
     const parameters = columns.map((_, index) => `$${index + 1}`).join(", ");
-    const result = await this.database.query(
-      `INSERT INTO universidade.${entity.table} (${columns.join(", ")}) VALUES (${parameters}) RETURNING ${entity.returning}`,
-      columns.map(column => data[column]),
-    );
-    return result.rows[0];
+    const generated = entity.generated && !Object.hasOwn(data, entity.generated);
+    const conflict = generated ? ` ON CONFLICT (${entity.generated}) DO NOTHING` : "";
+    const sql = `INSERT INTO universidade.${entity.table} (${columns.join(", ")}) VALUES (${parameters})${conflict} RETURNING ${entity.returning}`;
+    // Explicit or updated IDs do not advance a PostgreSQL sequence. Consume the next
+    // value on a generated-PK collision; other UNIQUE violations still reach the client.
+    for (;;) {
+      const result = await this.database.query(sql, columns.map(column => data[column]));
+      if (result.rows[0] || !generated) return result.rows[0];
+    }
   }
 
   async update(entityName: EntityName, keys: unknown[], data: Record<string, unknown>) {

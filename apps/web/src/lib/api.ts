@@ -12,3 +12,14 @@ export async function request<T>(mode: Mode, path: string, init: RequestInit = {
   }
   return response.status === 204 ? undefined as T : response.json() as Promise<T>;
 }
+
+// Uma falha na leitura posterior não desfaz uma gravação já confirmada pela API.
+export async function mutationThenRefresh(mutation: () => Promise<unknown>, refresh: () => Promise<unknown>): Promise<string | null> {
+  await mutation();
+  try {
+    await refresh();
+    return null;
+  } catch (cause) {
+    return cause instanceof Error && cause.message.trim() ? cause.message : "Não foi possível atualizar a listagem.";
+  }
+}

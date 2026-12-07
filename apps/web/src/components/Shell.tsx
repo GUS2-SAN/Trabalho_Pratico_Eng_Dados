@@ -9,14 +9,15 @@ const icons: Record<string, string> = { dashboard: "▦", usuarios: "♙", profe
 
 export function Shell({ mode, current, children }: { mode: Mode; current: string; children: ReactNode }) {
   const [status, setStatus] = useState<"loading" | "online" | "offline">("loading");
+  const isWarehouse = current === "dw";
   useEffect(() => {
+    if (isWarehouse) return;
     const controller = new AbortController();
     const check = () => request(mode, "health", { signal: controller.signal }).then(() => setStatus("online")).catch(() => { if (!controller.signal.aborted) setStatus("offline"); });
     void check();
     const timer = setInterval(check, 30000);
     return () => { controller.abort(); clearInterval(timer); };
-  }, [mode]);
-  const isWarehouse = current === "dw";
+  }, [mode, isWarehouse]);
   const navigation = [{ key: "dashboard", title: "Dashboard" }, ...entities[mode]];
 
   return <div className="app" data-mode={mode}>
@@ -29,6 +30,6 @@ export function Shell({ mode, current, children }: { mode: Mode; current: string
       <nav className="navigation" aria-label={mode === "relacional" ? "Parte 1" : "Parte 2"}>{navigation.map(item => <Link key={item.key} className={`nav-link ${current === item.key ? "active" : ""}`} href={item.key === "dashboard" ? `/${mode}` : `/${mode}/${item.key}`} aria-current={current === item.key ? "page" : undefined}><span className="nav-icon" aria-hidden="true">{icons[item.key]}</span>{item.title}</Link>)}</nav>
       <div className="sidebar-footer"><strong>Universidade Federal de Sergipe</strong>CRUD · Modelagem · Integração<br />Engenharia de Dados</div>
     </aside>
-    <div className="main-shell"><header className="topbar"><div><span className="topbar-title">Universidade Federal de Sergipe</span><span className="topbar-subtitle">Laboratório de dados acadêmicos</span></div><div className="database-pill"><span>{isWarehouse ? "PostgreSQL / DW" : mode === "relacional" ? "PostgreSQL / Relacional" : "MongoDB / NoSQL"}</span>{!isWarehouse && <span className={`status-badge ${status}`} role="status">{status === "loading" ? "Verificando…" : status}</span>}</div></header><main className="main-content" id="main-content">{children}</main></div>
+    <div className="main-shell"><header className="topbar"><div><span className="topbar-title">Universidade Federal de Sergipe</span><span className="topbar-subtitle">Laboratório de dados acadêmicos</span></div><div className="database-pill"><span>{isWarehouse ? "Roteiro / DW" : mode === "relacional" ? "PostgreSQL / Relacional" : "MongoDB / NoSQL"}</span>{!isWarehouse && <span className={`status-badge ${status}`} role="status">{status === "loading" ? "Verificando…" : status}</span>}</div></header><main className="main-content" id="main-content">{children}</main></div>
   </div>;
 }

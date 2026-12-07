@@ -1,9 +1,12 @@
 /* Run after seed. Temporary probes are removed even when an assertion fails. */
+const { randomUUID } = require('node:crypto');
 async function expectRejected(collection,document,code) {
+  const probe = { ...document, _id: `__validation_${randomUUID()}` };
   let failed = false;
-  try { await db.getCollection(collection).insertOne(document); }
+  let inserted = false;
+  try { await db.getCollection(collection).insertOne(probe); inserted = true; }
   catch (error) { failed = true; assert.eq(code,error.code,error.message); }
-  finally { if (document._id) await db.getCollection(collection).deleteOne({ _id: document._id }); }
+  finally { if (inserted) await db.getCollection(collection).deleteOne({ _id: probe._id }); }
   assert(failed,`A inserção inválida em ${collection} deveria falhar.`);
 }
 await expectRejected('cursos',{ _id: '__test_missing_nome', idcurso: -2147483647, turno: 'Matutino' },121);

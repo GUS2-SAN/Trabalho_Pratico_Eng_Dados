@@ -7,6 +7,23 @@ import { ApiError } from "../src/errors/ApiError.js";
 import { translateError } from "../src/errors/errorHandler.js";
 import { CrudRepository } from "../src/repositories/CrudRepository.js";
 import { validateEntity, validateKeys } from "../src/validators/entityValidator.js";
+import { normalizeCpf } from "@ufs/shared";
+
+test("CPF canônico reproduz NUMERIC(13,0), sem regras fiscais adicionais", () => {
+  const examples: [unknown, string][] = [
+    ["+1", "1"], ["00000000000001", "1"], ["1.5", "2"], ["-1.5", "-2"],
+    ["1.49", "1"], ["-1.49", "-1"], ["5e-1", "1"], ["-5e-1", "-1"],
+    ["1e3", "1000"], [".49", "0"], ["1.", "1"], ["-0", "0"],
+    ["9999999999999.49", "9999999999999"], ["1e-1000000", "0"], [1.5, "2"],
+  ];
+  for (const [input, expected] of examples) assert.equal(normalizeCpf(input), expected);
+  for (const input of [true, false, [1], {}, null, undefined, "", "NaN", "Infinity", NaN, Infinity]) {
+    assert.throws(() => normalizeCpf(input), TypeError);
+  }
+  for (const input of ["9999999999999.5", "-9999999999999.5", "1e13", "1e1000000", "0e1073741824"]) {
+    assert.throws(() => normalizeCpf(input), RangeError);
+  }
+});
 
 test("validação segue NUMERIC(13), matrículas de sete caracteres e nulabilidade oficial", () => {
   assert.equal(validateEntity("usuarios", { cpf: "0000000000001", nome: "" }).cpf, "1");
@@ -59,7 +76,8 @@ test("SQL mantém valores como parâmetros e usa as duas colunas da PK de lecion
   assert.deepEqual(queries[3].values, ["9", malicious]);
   assert.equal(queries[3].sql.includes("RETURNING cpf, nome"), true);
   await repository.create("turmas", { cod_disc: "COMP0001", numero: 1, ano: null, semestre: null });
-  assert.doesNotMatch(queries[4].sql, /\(id_turma/);
+  assert.match(queries[4].sql, /INSERT INTO universidade.turma \(cod_disc/);
+  assert.match(queries[4].sql, /ON CONFLICT \(id_turma\) DO NOTHING/);
 });
 
 test("restrições e indisponibilidade PostgreSQL viram erros HTTP úteis", () => {
@@ -67,9 +85,11 @@ test("restrições e indisponibilidade PostgreSQL viram erros HTTP úteis", () =
   assert.match(translateError({ code: "23505", constraint: "uq_turma" }).message, /disciplina/);
   assert.equal(translateError({ code: "23503", constraint: "fk_alocacao" }).code, "FOREIGN_KEY_VIOLATION");
   assert.match(translateError({ code: "23503", constraint: "fk_alocacao" }).message, /departamento/);
-  for (const code of ["23502", "23514", "22001", "22P02", "22003"]) assert.equal(translateError({ code }).status, 422);
+  for (const code of ["23502", "23514", "22001", "22P02", "22003", "22021"]) assert.equal(translateError({ code }).status, 422);
   assert.equal(translateError({ code: "ECONNREFUSED" }).status, 503);
   assert.equal(translateError({ code: "08006" }).status, 503);
+  assert.equal(translateError(new URIError("private decoding detail")).status, 400);
+  for (const type of ["charset.unsupported", "encoding.unsupported"]) assert.equal(translateError({ type }).status, 415);
   assert.equal(translateError(new Error("password=secret")).message.includes("secret"), false);
 });
 
@@ -110,6 +130,14 @@ test("contratos HTTP CRUD das quatro entidades, chave composta, validação e er
     assert.equal((await request("/api/relacional/usuarios", "POST", { cpf: "123" })).status, 422);
     assert.equal((await request("/api/relacional/professores", "POST", { mat_professor: "12345678" })).status, 422);
     assert.equal((await request("/api/relacional/leciona/100")).status, 404);
+    const malformedUrl = await request("/api/relacional/professores/%");
+    assert.equal(malformedUrl.status, 400);
+    assert.equal((await malformedUrl.json()).error.code, "INVALID_URL");
+    for (const headers of [{ "Content-Type": "application/json; charset=latin1" }, { "Content-Type": "application/json", "Content-Encoding": "compress" }]) {
+      const unsupported = await fetch(`${base}/api/relacional/usuarios`, { method: "POST", headers, body: "{}" });
+      assert.equal(unsupported.status, 415);
+      assert.equal((await unsupported.json()).error.code, "UNSUPPORTED_MEDIA_TYPE");
+    }
     simulatedError = { code: "23505", constraint: "uq_turma" };
     assert.equal((await request("/api/relacional/turmas", "POST", { cod_disc: "COMP0001" })).status, 409);
     simulatedError = { code: "23503", constraint: "fk_usuario" };

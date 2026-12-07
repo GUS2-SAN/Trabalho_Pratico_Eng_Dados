@@ -10,7 +10,7 @@ for (const [name,documents] of Object.entries(seed.collections)) {
   }
 }
 for (const [name,key] of [['cursos','idcurso'],['vinculos','idvinculo']]) {
-  const maximum = (await db.getCollection(name).find().sort({ [key]: -1 }).limit(1).toArray())[0]?.[key] || 0;
+  const maximum = Math.max(0,(await db.getCollection(name).find().sort({ [key]: -1 }).limit(1).toArray())[0]?.[key] ?? 0);
   await db.counters.updateOne({ _id: name },{ $max: { value: maximum } },{ upsert: true });
 }
 print(`Seed oficial aplicado. SQL SHA256: ${seed.source_sha256}`);
