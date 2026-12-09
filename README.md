@@ -25,7 +25,7 @@ Copy-Item apps/web/.env.example apps/web/.env.local
 docker compose -f docker-compose.dev.yml up -d --wait
 ```
 
-Os exemplos já apontam para os bancos do Compose. O PostgreSQL restaura o dump e prepara o DW na criação dos volumes. Em Linux ou macOS, substitua `Copy-Item` por `cp`. Se o PowerShell bloquear `npm.ps1`, use `npm.cmd`.
+Os exemplos apontam para o Compose e definem `DEMO_ENVIRONMENT=local` em `apps/web/.env.local`. O PostgreSQL restaura o dump e prepara o DW na criação dos volumes. Em Linux ou macOS, substitua `Copy-Item` por `cp`. Se o PowerShell bloquear `npm.ps1`, use `npm.cmd`.
 
 Na primeira execução, carregue o seed MongoDB no banco local e inicie as aplicações:
 
@@ -41,6 +41,8 @@ Nas execuções seguintes, suba o Compose e rode `npm run dev`. Os volumes prese
 ## Usar os bancos da AWS
 
 O perfil remoto usa a fonte `atividade2` e o DW `universidade_dw` no RDS, além de MongoDB em uma EC2. Configure os arquivos privados das APIs e da raiz segundo o [guia AWS](docs/aws.md). São necessários AWS CLI com o perfil `ufs` autenticado, OpenSSH, os certificados de CA e permissões para o EC2 Instance Connect. Use `MONGO_TRANSACTIONS=required` na API NoSQL remota.
+
+Defina `DEMO_ENVIRONMENT=aws` em `apps/web/.env.local` ao usar esse perfil. A etiqueta identifica o perfil escolhido e o indicador de disponibilidade acompanha o health check da API.
 
 Deixe a porta local 27017 livre e mantenha o túnel aberto em um terminal:
 
@@ -81,6 +83,6 @@ npm run test:integration
 
 A última validação local registrou 107 testes aprovados e dois condicionais ignorados na suíte comum. Os oito CRUDs passaram em 70 requisições pelo proxy Next. A carga e a recarga produziram 93.320 fatos, com contagens e checksums iguais. A primeira carga AWS também foi concluída. A recarga remota ficou pendente após o MongoDB da EC2 falhar no boot e o Learner Lab restringir o acesso à instância. [Relatório de validação](docs/validacao.md).
 
-- [Roteiro de apresentação](docs/demo.md) e [checklist da avaliação](docs/checklist-avaliacao.md)
+- [Roteiro de apresentação](docs/demo.md) e [checklist da avaliação](docs/demo.md#checklist-da-avaliação)
 - [Arquitetura e declaração de assistência de IA](docs/arquitetura.md)
 - [Matriz de requisitos](docs/requisitos.md) e [guia de estudo](docs/guia-estudo.md)

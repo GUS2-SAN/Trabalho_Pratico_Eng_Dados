@@ -141,6 +141,12 @@ export function EntityCrud({ mode, entity }: { mode: Mode; entity: Entity }) {
     return <input {...common} type={field.kind === "number" ? "number" : field.kind === "date" ? "date" : field.kind === "password" ? "password" : "text"} step={field.kind === "number" ? "any" : undefined} autoComplete={field.kind === "password" ? "new-password" : "off"} />;
   }
 
+  const identifiers = new Set([...entity.keys, "cpf", "mat_professor", "mat_estudante", "cod_disc", "curso", "numero", "ano", "semestre"]);
+  function cellClass(name: string) {
+    if (identifiers.has(name) || entity.fields.some(field => field.name === name && field.kind === "number")) return "compact-cell";
+    if (name === "nome" || name === "nome_professor") return "name-cell";
+  }
+
   const filtered = rows.filter(row => entity.columns.some(column => displayValue(row[column.name], entity.fields.find(field => field.name === column.name)?.kind).toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR"))));
 
   return <>
@@ -150,7 +156,22 @@ export function EntityCrud({ mode, entity }: { mode: Mode; entity: Entity }) {
     {refreshError && <div className="message error" role="alert">{refreshError}</div>}
     <section className="panel" aria-label={`Listagem de ${entity.title.toLowerCase()}`}>
       <div className="table-toolbar"><div><strong>Registros cadastrados</strong><span className="count-badge">{loaded ? rows.length : "—"}</span></div><div className="table-actions"><label className="search-label"><span className="sr-only">Pesquisar na listagem</span><input type="search" placeholder="Pesquisar registros…" value={search} onChange={event => setSearch(event.target.value)} /></label><button className="button secondary" type="button" disabled={loading || busy} onClick={() => { setLoading(true); setError(""); setRefreshError(""); void reload().catch(cause => { setError(cause.message); setLoading(false); }); }}>Atualizar</button></div></div>
-      {loading ? <div className="empty-state" role="status"><span className="spinner" />Carregando registros…</div> : !loaded ? <div className="empty-state"><h2>Listagem indisponível</h2><p>Não foi possível consultar os registros. Verifique o status da API e tente atualizar a listagem.</p></div> : filtered.length === 0 ? <div className="empty-state"><div className="empty-symbol">∅</div><h2>{search ? "Nenhum resultado encontrado" : "Nenhum registro para exibir"}</h2><p>{search ? "Tente outro termo de pesquisa." : `Adicione ${entity.singular === "associação" ? "uma associação" : `um ${entity.singular}`} para começar a demonstração.`}</p></div> : <div className="table-scroll"><table><thead><tr>{entity.columns.map(column => <th scope="col" key={column.name}>{column.label}</th>)}<th scope="col" className="actions-column">Ações</th></tr></thead><tbody>{filtered.map(row => <tr key={entityPath(entity, row)}>{entity.columns.map(column => <td key={column.name}>{displayValue(row[column.name], entity.fields.find(field => field.name === column.name)?.kind)}</td>)}<td><div className="row-actions"><button type="button" onClick={() => void view(row)} disabled={busy}>Visualizar</button><button type="button" onClick={() => void openEditor(row)} disabled={busy}>Editar</button><button type="button" className="danger-text" onClick={() => setDeleting(row)} disabled={busy}>Excluir</button></div></td></tr>)}</tbody></table></div>}
+      {loading ? <div className="empty-state" role="status"><span className="spinner" />Carregando registros…</div> : !loaded ? <div className="empty-state"><h2>Listagem indisponível</h2><p>Não foi possível consultar os registros. Verifique o status da API e tente atualizar a listagem.</p></div> : filtered.length === 0 ? <div className="empty-state"><div className="empty-symbol">∅</div><h2>{search ? "Nenhum resultado encontrado" : "Nenhum registro para exibir"}</h2><p>{search ? "Tente outro termo de pesquisa." : `Adicione ${entity.singular === "associação" ? "uma associação" : `um ${entity.singular}`} para começar a demonstração.`}</p></div> : <div className="table-scroll" tabIndex={0} role="region" aria-label={`Tabela de ${entity.title.toLowerCase()}`}>
+        <table>
+          <thead><tr>
+            {entity.columns.map(column => <th scope="col" key={column.name} className={cellClass(column.name)}>{column.label}</th>)}
+            <th scope="col" className="actions-column">Ações</th>
+          </tr></thead>
+          <tbody>{filtered.map(row => <tr key={entityPath(entity, row)}>
+            {entity.columns.map(column => <td key={column.name} className={cellClass(column.name)}>{displayValue(row[column.name], entity.fields.find(field => field.name === column.name)?.kind)}</td>)}
+            <td className="actions-column"><div className="row-actions">
+              <button type="button" onClick={() => void view(row)} disabled={busy}>Visualizar</button>
+              <button type="button" onClick={() => void openEditor(row)} disabled={busy}>Editar</button>
+              <button type="button" className="danger-text" onClick={() => setDeleting(row)} disabled={busy}>Excluir</button>
+            </div></td>
+          </tr>)}</tbody>
+        </table>
+      </div>}
       <footer className="table-footer">{loaded ? `${filtered.length} de ${rows.length} registros` : loading ? "Aguardando a consulta dos registros…" : "Quantidade de registros indisponível"} <span>{entity.keys.length > 1 ? "Chave composta: turma + professor" : `Chave: ${entity.keys.join(", ")}`}</span></footer>
     </section>
     {editor && <Dialog title={`${editor.row ? "Editar" : "Adicionar"} ${entity.singular}`} busy={busy || loadingLookups} onClose={() => setEditor(null)}><form onSubmit={event => void save(event)}><p className="dialog-description">Campos com * não aceitam null. Textos vazios são permitidos quando previstos no esquema. Valores sem alteração são preservados; limpar um campo opcional envia null. Arrays também aceitam JSON.</p>{loadingLookups && <p role="status">Carregando opções dos relacionamentos…</p>}{editorError && <div className="message error" role="alert">{editorError}</div>}<div className="form-grid">{entity.fields.map(field => <div key={field.name} className={`form-field ${field.kind === "array" ? "wide" : ""}`}><label htmlFor={`field-${field.name}`}>{field.label}{field.required && <span aria-label="obrigatório"> *</span>}</label>{input(field)}{field.hint && <small id={`hint-${field.name}`}>{field.hint}</small>}</div>)}</div><footer className="dialog-actions"><button type="button" className="button secondary" disabled={busy || loadingLookups} onClick={() => setEditor(null)}>Cancelar</button><button type="submit" className="button primary" disabled={busy || loadingLookups}>{busy ? "Salvando…" : "Salvar registro"}</button></footer></form></Dialog>}

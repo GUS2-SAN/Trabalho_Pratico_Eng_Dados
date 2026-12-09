@@ -12,7 +12,7 @@ Copie os exemplos apenas se os arquivos privados ainda não existirem; não subs
 | --- | --- |
 | API PostgreSQL — `apps/api-relational/.env` | `DATABASE_URL` para RDS/database `atividade2`, papel `ufs_app`; `PGSSL=true`; `PGSSL_CA` aponta para a CA PEM RDS; `CORS_ORIGIN=http://localhost:3000`. |
 | API MongoDB — `apps/api-nosql/.env` | `MONGO_URI` do usuário escritor em `localhost:27017/atividade2`, autenticada e com TLS verificado; `replicaSet=ufs`, `directConnection=true`, `tlsCAFile` com a CA local; `MONGO_TRANSACTIONS=required`; `WEB_ORIGIN=http://localhost:3000`. |
-| Next — `apps/web/.env.local` | `RELATIONAL_API_URL=http://localhost:3001` e `NOSQL_API_URL=http://localhost:3002`; nenhuma credencial de banco. |
+| Next — `apps/web/.env.local` | `DEMO_ENVIRONMENT=aws`, `RELATIONAL_API_URL=http://localhost:3001` e `NOSQL_API_URL=http://localhost:3002`. A etiqueta do perfil fica separada do status das APIs. |
 | Scripts e ETL — `.env` raiz | `PG_SOURCE_HOST/PORT/DB/USER/PASSWORD`, com `PG_SOURCE_DB=atividade2` e `PG_SOURCE_USER=ufs_reader`; `DW_HOST/PORT/DATABASE/USER/PASSWORD`, com `DW_DATABASE=universidade_dw` e `DW_USER=ufs_etl`; ambos em porta `5432`. |
 | TLS PostgreSQL — `.env` raiz | `PG_SOURCE_SSL=true`, `DW_SSL=true`, `PG_SOURCE_SSLMODE=verify-full`, `DW_SSLMODE=verify-full`; `PG_SOURCE_SSL_CA` e `DW_SSL_CA` indicam a CA PEM RDS. |
 | MongoDB e Hop — `.env` raiz | `MONGO_URI` autenticada com TLS verificado para os scripts Node; `MONGO_DATABASE=atividade2`; `HOP_MONGO_URI` do leitor, conforme abaixo; `MONGO_TLS_CA` indica a CA pública MongoDB. |

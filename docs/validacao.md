@@ -212,7 +212,7 @@ Estimativa provisória, sem rubrica de descontos fornecida pelo professor: TP1 *
 
 - Fornecer e autorizar os endpoints/credenciais AWS, preparar a infraestrutura e reproduzir o ensaio nesse ambiente.
 - Confirmar regras acadêmicas sobre IA e modalidade MongoDB/Atlas; revisar a declaração conforme o uso real.
-- Estudar o código e executar os exemplos do [guia](guia-estudo.md); ensaiar a apresentação com [demo.md](demo.md) e o [checklist](checklist-avaliacao.md).
+- Estudar o código e executar os exemplos do [guia](guia-estudo.md); ensaiar a apresentação com [demo.md](demo.md) e o [checklist](demo.md#checklist-da-avaliação).
 
 ## J. Comandos finais
 
