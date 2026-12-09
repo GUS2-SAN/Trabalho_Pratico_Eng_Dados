@@ -1,5 +1,7 @@
 # Roteiro da apresentação
 
+Use um ambiente local isolado para ensaiar as três partes. Para a avaliação na AWS, siga o [guia AWS](aws.md) e confirme as conexões com `npm run aws:verify`. Os resultados dos dois ambientes estão no [relatório de validação](validacao.md).
+
 ## Preparar
 
 1. Escolha um ambiente de ensaio autorizado, separado de dados compartilhados que devam ser preservados. Configure as conexões privadas conforme [AWS](aws.md), o projeto/ambiente Hop e os CSVs conforme [ETL](etl.md). Confirme as regras de rede e o usuário `ufs_etl`. Não execute os resets abaixo em um ambiente compartilhado sem autorização explícita.
@@ -21,7 +23,7 @@ Selecione **Parte 1 / PostgreSQL**. Antes de criar, confirme que os identificado
 Após cada gravação, mostre a confirmação, a listagem atualizada e a consulta correspondente:
 
 ```sql
-SELECT * FROM universidade.usuario WHERE cpf = 9000000000001;
+SELECT cpf, nome, email, telefone, login FROM universidade.usuario WHERE cpf = 9000000000001;
 SELECT * FROM universidade.professor WHERE mat_professor = 'DEMO001';
 SELECT * FROM universidade.turma WHERE numero IN (9901, 9902);
 SELECT * FROM universidade.leciona WHERE mat_professor = 'DEMO001';
@@ -40,7 +42,7 @@ Selecione **Parte 2 / MongoDB**. A navegação deve mudar para usuários, estuda
 | Cursos | Nome `Curso Demonstração`, turno Noturno, nível Graduação; ID automático | Consultar; editar campus |
 | Vínculos | Selecionar estudante e curso criados; situação Ativo | Consultar; editar situação ou data |
 
-Confira os efeitos no MongoDB, no database `universidade`:
+Confira os efeitos no database MongoDB selecionado na URI (`atividade2` na AWS):
 
 ```javascript
 db.usuarios.find({cpf: "9000000000002"})

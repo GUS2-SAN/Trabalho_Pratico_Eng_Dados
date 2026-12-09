@@ -14,6 +14,8 @@
     "db:nosql:verify": "node scripts/database.mjs nosql-verify",
     "dw:reset": "node scripts/database.mjs dw-reset",
     "dw:verify": "node scripts/database.mjs dw-verify",
+    "aws:verify": "node scripts/aws-verify.mjs",
+    "aws:tunnel": "node scripts/aws-tunnel.mjs",
     "etl:download": "node etl/scripts/download.mjs",
     "etl:run": "node etl/scripts/run-hop.mjs",
     "etl:generate": "node etl/scripts/generate-hop.mjs",

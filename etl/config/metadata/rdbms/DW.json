@@ -16,7 +16,11 @@
         "FORCE_IDENTIFIERS_TO_LOWERCASE": "N",
         "FORCE_IDENTIFIERS_TO_UPPERCASE": "N",
         "EXTRA_OPTION_POSTGRESQL.sslmode": "${DW_SSLMODE}",
-        "EXTRA_OPTION_POSTGRESQL.sslrootcert": "${DW_SSL_CA}"
+        "EXTRA_OPTION_POSTGRESQL.sslrootcert": "${DW_SSL_CA}",
+        "EXTRA_OPTION_POSTGRESQL.connectTimeout": "10",
+        "EXTRA_OPTION_POSTGRESQL.socketTimeout": "300",
+        "EXTRA_OPTION_POSTGRESQL.tcpKeepAlive": "true",
+        "EXTRA_OPTION_POSTGRESQL.options": "-c tcp_keepalives_idle=60 -c tcp_keepalives_interval=30 -c tcp_keepalives_count=5"
       }
     }
   }

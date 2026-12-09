@@ -1,84 +1,86 @@
-# Engenharia de Dados — UFS
+# Trabalho Prático de Engenharia de Dados — UFS
 
-## 1. Objetivo
+Projeto acadêmico com oito CRUDs e um fluxo de integração em Apache Hop. A interface usa Next.js. Duas APIs Express acessam PostgreSQL com SQL parametrizado e MongoDB com Mongoose.
 
-Implementar as três partes do trabalho prático: CRUD PostgreSQL, modelagem e CRUD MongoDB e integração com Apache Hop. O enunciado define os requisitos; [universidade.sql](database/relational/universidade.sql) é a cópia do dump oficial, preservada integralmente.
-
-## 2. Arquitetura
-
-| Diretório | Responsabilidade |
+| Parte | Entrega |
 | --- | --- |
-| `apps/web` | Next.js, React e TypeScript; interface das três partes |
-| `apps/api-relational` | Express, TypeScript e `pg`; SQL parametrizado, sem ORM |
-| `apps/api-nosql` | Express, TypeScript e Mongoose |
-| `database` | Schema oficial, validators, índices, seed e verificações |
-| `warehouse` | Esquema estrela e SQL da carga |
-| `etl` | Pipelines e workflow Apache Hop, configuração e preparo dos CSVs |
-| `test`, `scripts` | Testes e comandos de operação |
+| PostgreSQL | Usuários, professores, turmas e leciona com chave composta. O schema segue o [dump oficial](database/relational/universidade.sql). |
+| MongoDB | Usuários, estudantes, cursos e vínculos. O [modelo documental](docs/mongodb-modeling.md) incorpora leciona e cursa à turma e aplica validators e índices. |
+| Data warehouse | PostgreSQL, MongoDB e CSVs oficiais de 2020 a 2026 alimentam quatro dimensões e a fato por turma e professor. [Esquema estrela](docs/star-schema.md). |
 
-Consulte o [relatório acadêmico e arquitetura](docs/arquitetura.md), a [matriz de requisitos](docs/requisitos.md) e o [guia de estudo](docs/guia-estudo.md). A [declaração de assistência de IA](docs/arquitetura.md#assistência-de-inteligência-artificial) distingue a assistência ocorrida da revisão que os integrantes ainda precisam realizar.
+## Executar localmente
 
-## 3. Parte 1 — PostgreSQL
+Instale Git, Node.js 22.17 ou superior, npm e Docker com Compose. Deixe livres as portas 3000, 3001, 3002, 5432, 5433 e 27017.
 
-CRUD de **usuário, professor, turma e leciona**, em `/api/relacional`. Leciona usa a chave composta turma/professor. As consultas enriquecidas e os selects de referências ajudam a demonstrar as FKs. Matrículas continuam limitadas a sete caracteres; enums, restrições e `data_fom` seguem o dump.
-
-## 4. Parte 2 — MongoDB
-
-CRUD de **usuário, estudante, curso e vínculo**, em `/api/nosql`. Todos os 16 conceitos oficiais estão representados; leciona e cursa ficam incorporados à turma. Usuários são a fonte canônica dos dados pessoais. Validators, índices e serviços garantem as restrições dentro dos limites documentados para standalone e transações. Veja [modelagem MongoDB](docs/mongodb-modeling.md).
-
-## 5. Parte 3 — Integração
-
-PostgreSQL, MongoDB e CSVs oficiais alimentam quatro dimensões e `dw.fato_turma`, em outro database. O grão é turma/professor; turmas CSV são filtradas entre 2020 e 2026. A carga usa notas disponíveis; métricas de notas ausentes nos CSVs permanecem nulas. Veja [esquema estrela](docs/star-schema.md) e [ETL](docs/etl.md).
-
-## 6. Infraestrutura
-
-O ambiente local usa PostgreSQL em `5432`, MongoDB em `27017` e PostgreSQL DW em `5433`, com volumes persistentes. A entrega acadêmica exige PostgreSQL/DW no AWS RDS e MongoDB na AWS: siga o [procedimento AWS](docs/aws.md) para conexões, permissões e certificados. As [evidências](docs/validacao.md) distinguem execuções locais de validação na AWS; resultados históricos precisam ser reavaliados após correções.
-
-## 7. Instalação
-
-Requer Node.js 22.17 ou superior, npm e Docker Compose para os bancos locais. Apache Hop é necessário para a apresentação da Parte 3.
+Em um clone novo, prepare os arquivos de configuração pelo PowerShell:
 
 ```powershell
+git clone https://github.com/GUS2-SAN/Trabalho_Pratico_Eng_Dados.git
+cd Trabalho_Pratico_Eng_Dados
 npm ci
 Copy-Item .env.example .env
 Copy-Item apps/api-relational/.env.example apps/api-relational/.env
 Copy-Item apps/api-nosql/.env.example apps/api-nosql/.env
 Copy-Item apps/web/.env.example apps/web/.env.local
-docker compose -f docker-compose.dev.yml up -d
+docker compose -f docker-compose.dev.yml up -d --wait
 ```
 
-Se o PowerShell bloquear `npm.ps1`, use `npm.cmd` nos mesmos comandos.
+Os exemplos já apontam para os bancos do Compose. O PostgreSQL restaura o dump e prepara o DW na criação dos volumes. Em Linux ou macOS, substitua `Copy-Item` por `cp`. Se o PowerShell bloquear `npm.ps1`, use `npm.cmd`.
 
-## 8. Configuração
-
-- A raiz `.env` configura scripts/ETL; cada API tem seu `.env`; o Next usa `.env.local`.
-- No Compose, a conexão relacional é `postgresql://ufs:local-dev-only@localhost:5432/universidade`. Esses valores são exclusivos do desenvolvimento local.
-- O Compose configura `ufs_etl` com a senha local `local-dev-only`. Na AWS, atribua uma senha privada com `\password ufs_etl`. `DW_ADMIN_USER`/`DW_ADMIN_PASSWORD` executam reset/criação; `DW_USER=ufs_etl` executa a carga.
-- `CSV_DIR` aponta para os dez CSVs e seu manifest. Execute `npm run etl:download` para obtê-los do [portal oficial da UFS](https://dados.ufs.br/group/ensino).
-- Configure projeto, ambiente e conexões Hop conforme [ETL](docs/etl.md). Credenciais ficam fora dos `.hpl` e `.hwf`.
-
-## 9. Execução
-
-O PostgreSQL local restaura o dump na primeira criação do volume. Para preparar o MongoDB e iniciar as aplicações:
+Na primeira execução, carregue o seed MongoDB no banco local e inicie as aplicações:
 
 ```powershell
 npm run db:nosql:reset
 npm run dev
 ```
 
-Abra `http://localhost:3000`. APIs: `3001` e `3002`, ambas com `GET /health`. `/dw` apresenta o roteiro; os resultados reais são consultados no PostgreSQL. Comandos de restauração: `db:relational:reset`, `db:nosql:reset`, `dw:reset`; eles apagam os dados do destino configurado e só devem ser executados em ambiente de ensaio autorizado. Verificações: `db:relational:verify`, `db:nosql:verify`, `dw:verify`.
+Abra [http://localhost:3000](http://localhost:3000). As APIs respondem em [3001/health](http://localhost:3001/health) e [3002/health](http://localhost:3002/health). A página `/dw` contém o roteiro de consulta ao warehouse.
 
-## 10. Testes
+Nas execuções seguintes, suba o Compose e rode `npm run dev`. Os volumes preservam os dados. Use `db:relational:reset`, `db:nosql:reset` e `dw:reset` apenas para recomeçar em bancos de ensaio. Esses comandos apagam dados do destino configurado.
+
+## Usar os bancos da AWS
+
+O perfil remoto usa a fonte `atividade2` e o DW `universidade_dw` no RDS, além de MongoDB em uma EC2. Configure os arquivos privados das APIs e da raiz segundo o [guia AWS](docs/aws.md). São necessários AWS CLI com o perfil `ufs` autenticado, OpenSSH, os certificados de CA e permissões para o EC2 Instance Connect. Use `MONGO_TRANSACTIONS=required` na API NoSQL remota.
+
+Deixe a porta local 27017 livre e mantenha o túnel aberto em um terminal:
+
+```powershell
+npm run aws:tunnel
+```
+
+Em outro terminal, confira os destinos e inicie a aplicação:
+
+```powershell
+npm run aws:verify
+npm run dev
+```
+
+`aws:verify` consulta TLS, estruturas e permissões. O guia explica as regras de rede, os papéis do banco e a renovação da sessão do Learner Lab. Os arquivos `.env`, certificados privados e credenciais ficam fora do Git. Use os bancos provisionados com seus dados existentes.
+
+## Executar a integração
+
+Instale Apache Hop 2.20, um JDK 21 ou superior e o plugin `hop-tech-mongodb` pelo Marketplace. Preencha `HOP_HOME` no `.env` raiz e use `HOP_JAVA_HOME` se precisar indicar o JDK. Reserve `universidade_dw` para a carga e confirme que o usuário `ufs_etl` tem os privilégios preparados para o schema `dw`.
+
+```powershell
+npm run etl:download
+npm run etl:run -- --check
+npm run etl:run
+npm run dw:verify
+```
+
+O download gera o manifesto dos dez CSVs oficiais. O pré-check confere o plugin e a integridade dos arquivos. Na AWS, mantenha o túnel ativo e configure `HOP_MONGO_URI` e `MONGO_TLS_CA` conforme o guia. Para executar na interface gráfica do Hop, abra [carga-completa.hwf](etl/workflows/carga-completa.hwf) após configurar o projeto e o ambiente. [Instruções do Hop](etl/README.md).
+
+## Testes e apresentação
 
 ```powershell
 npm run build
 npm run lint
-npm run test
+npm test
 npm run test:integration
 ```
 
-Os testes comuns cobrem contratos, validação, proxy da interface, SQL oficial e DW em PostgreSQL embarcado. A integração MongoDB usa processos temporários, standalone e replica set, podendo baixar o binário de teste. Os testes adicionais das APIs aceitam bancos de teste explicitamente configurados. Os [resultados registrados](docs/validacao.md) distinguem as verificações locais do ensaio AWS.
+A última validação local registrou 107 testes aprovados e dois condicionais ignorados na suíte comum. Os oito CRUDs passaram em 70 requisições pelo proxy Next. A carga e a recarga produziram 93.320 fatos, com contagens e checksums iguais. A primeira carga AWS também foi concluída. A recarga remota ficou pendente após o MongoDB da EC2 falhar no boot e o Learner Lab restringir o acesso à instância. [Relatório de validação](docs/validacao.md).
 
-## 11. Demonstração
-
-Siga [demo.md](docs/demo.md): operações nas duas fontes, efeito nos bancos, DW vazio, workflow [carga-completa.hwf](etl/workflows/carga-completa.hwf) e consultas finais. Use o [checklist](docs/checklist-avaliacao.md) antes da apresentação.
+- [Roteiro de apresentação](docs/demo.md) e [checklist da avaliação](docs/checklist-avaliacao.md)
+- [Arquitetura e declaração de assistência de IA](docs/arquitetura.md)
+- [Matriz de requisitos](docs/requisitos.md) e [guia de estudo](docs/guia-estudo.md)

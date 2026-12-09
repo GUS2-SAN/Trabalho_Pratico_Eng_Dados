@@ -32,6 +32,8 @@ Os perfis Hop usam SCRAM-SHA-256, leitura PRIMARY e timeouts fixos. O launcher a
 
 O workflow termina a extração antes das dimensões e só executa a fato depois delas. Interrompe na primeira falha. As dimensões fazem UPSERT; a fato usa reconciliação transacional. Após a carga, execute `npm run dw:verify`.
 
+Para separar a URI nativa da configuração Hop, defina `HOP_MONGO_URI`: o launcher usa essa URI quando preenchida e mantém a validação das opções suportadas. Com uma CA própria, configure `MONGO_TLS_CA` com o PEM público. O launcher valida a CA e usa `keytool` do JDK para criar um truststore PKCS12 temporário, removido ao encerrar; `HOP_JAVA_HOME` seleciona o JDK. O GUI precisa de seu próprio truststore Java. No ambiente EC2 preparado, mantenha `npm run aws:tunnel` aberto na porta local 27017, igual ao endereço `localhost:27017` anunciado pelo replica set, inclusive para a descoberta de membros pelo Hop.
+
 ## Verificar e alterar
 
 `npm run etl:generate` regenera os artefatos a partir do layout CSV e dos SQLs `warehouse/load-*.sql`; `npm run lint` verifica se estão atualizados. Não altere SQL embutido no XML manualmente. `npm run test:integration` verifica as regras com bancos descartáveis; `npm run test:csv` carrega os dez arquivos oficiais num PostgreSQL embarcado, sem conexões externas. As regras de identidade, filtros e limitações estão em [docs/etl.md](../docs/etl.md) e [docs/star-schema.md](../docs/star-schema.md).

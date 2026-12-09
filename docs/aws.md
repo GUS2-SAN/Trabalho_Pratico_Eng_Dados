@@ -1,84 +1,111 @@
-# Configuração AWS e operação
+# AWS: configuração e operação
 
-O projeto está preparado para conexões remotas. A auditoria executou os serviços em bancos locais descartáveis; **nenhuma conexão AWS foi validada**. O grupo deve fornecer os endpoints e credenciais de um ambiente autorizado, registrar os resultados abaixo e confirmar a modalidade de hospedagem MongoDB com o professor. Este procedimento não provisiona recursos nem autoriza apagar dados compartilhados.
+O ambiente remoto usa PostgreSQL RDS na região `us-east-1`, database fonte `atividade2`/schema `universidade` e DW separado `universidade_dw`/schema `dw`. O MongoDB usa `atividade2`, em EC2, com acesso por túnel SSH. Os três destinos estão preparados com TLS e usuários dedicados. Os resultados dos ensaios constam em [validação](validacao.md).
 
-Use PostgreSQL 16 ou superior para a preparação SQL do DW. O ensaio executado usa PostgreSQL 16.15 e MongoDB 7.0.24; configurar endpoints não comprova compatibilidade de outra versão ou do ambiente AWS.
+A rotina abaixo reutiliza os destinos existentes. **Não execute resets, restaure o dump ou recrie databases nesse ambiente para simplesmente iniciar a aplicação.** O dump remove o schema e os comandos `*:reset` apagam dados; a [demonstração com DW vazio](demo.md) exige um destino de ensaio reservado e autorização específica. Preserve também os documentos MongoDB preexistentes.
 
-## Parâmetros privados
+## Arquivos privados e papéis
 
-| Consumidor | Configuração |
+Copie os exemplos apenas se os arquivos privados ainda não existirem; não substitua configurações já preenchidas. Senhas, endpoints, IDs, credenciais AWS e arquivos privados ficam fora do Git.
+
+| Consumidor | Configuração remota |
 | --- | --- |
-| API PostgreSQL — `apps/api-relational/.env` | `DATABASE_URL` com endpoint RDS/database `universidade`/usuário da API; `PGSSL=true`; `PGSSL_CA` com caminho da CA PEM RDS; `CORS_ORIGIN` com origem da interface. |
-| API MongoDB — `apps/api-nosql/.env` | `MONGO_URI` autenticada com database acadêmico, TLS e replica set/mongos; `MONGO_TRANSACTIONS=required`; `WEB_ORIGIN`. Execute uma instância escritora desta API. |
-| Interface — `apps/web/.env.local` | `RELATIONAL_API_URL` e `NOSQL_API_URL` acessíveis ao servidor Next. São URLs internas, sem credenciais. |
-| Scripts/launcher — `.env` raiz | `PG_SOURCE_HOST/PORT/DB/USER/PASSWORD`, `PG_SOURCE_SSL=true`, `PG_SOURCE_SSL_CA`; `DW_HOST/PORT/DATABASE/USER/PASSWORD`, `DW_SSL=true`, `DW_SSL_CA`; `MONGO_URI`; `CSV_DIR`; `HOP_HOME`. |
-| JDBC Hop | `PG_SOURCE_SSLMODE=verify-full`, `DW_SSLMODE=verify-full` e os mesmos caminhos PEM em `PG_SOURCE_SSL_CA`/`DW_SSL_CA`. No GUI, ambiente privado baseado em `etl/config/aws.example.json`. |
-| Administração DW | `DW_ADMIN_USER`/`DW_ADMIN_PASSWORD` somente para preparação/reset autorizado. A carga usa `DW_USER=ufs_etl`. |
+| API PostgreSQL — `apps/api-relational/.env` | `DATABASE_URL` para RDS/database `atividade2`, papel `ufs_app`; `PGSSL=true`; `PGSSL_CA` aponta para a CA PEM RDS; `CORS_ORIGIN=http://localhost:3000`. |
+| API MongoDB — `apps/api-nosql/.env` | `MONGO_URI` do usuário escritor em `localhost:27017/atividade2`, autenticada e com TLS verificado; `replicaSet=ufs`, `directConnection=true`, `tlsCAFile` com a CA local; `MONGO_TRANSACTIONS=required`; `WEB_ORIGIN=http://localhost:3000`. |
+| Next — `apps/web/.env.local` | `RELATIONAL_API_URL=http://localhost:3001` e `NOSQL_API_URL=http://localhost:3002`; nenhuma credencial de banco. |
+| Scripts e ETL — `.env` raiz | `PG_SOURCE_HOST/PORT/DB/USER/PASSWORD`, com `PG_SOURCE_DB=atividade2` e `PG_SOURCE_USER=ufs_reader`; `DW_HOST/PORT/DATABASE/USER/PASSWORD`, com `DW_DATABASE=universidade_dw` e `DW_USER=ufs_etl`; ambos em porta `5432`. |
+| TLS PostgreSQL — `.env` raiz | `PG_SOURCE_SSL=true`, `DW_SSL=true`, `PG_SOURCE_SSLMODE=verify-full`, `DW_SSLMODE=verify-full`; `PG_SOURCE_SSL_CA` e `DW_SSL_CA` indicam a CA PEM RDS. |
+| MongoDB e Hop — `.env` raiz | `MONGO_URI` autenticada com TLS verificado para os scripts Node; `MONGO_DATABASE=atividade2`; `HOP_MONGO_URI` do leitor, conforme abaixo; `MONGO_TLS_CA` indica a CA pública MongoDB. |
+| Administração DW — `.env` raiz | `DW_ADMIN_USER` e **`DW_ADMIN_PASSWORD` privados** são exclusivos da preparação/reset autorizado. A carga usa `DW_USER=ufs_etl` e sua própria `DW_PASSWORD`. |
 
-Use nomes DNS presentes no certificado e a CA RDS obtida no [procedimento oficial da AWS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html). A API Node e os scripts verificam a cadeia TLS; o JDBC usa `verify-full`. Não misture parâmetros SSL na `DATABASE_URL` com `PGSSL`/`PGSSL_CA`, pois o parser do cliente pode substituir opções. Senhas em URLs precisam de percent-encoding. Não versionar `.env`, ambientes privados Hop ou certificados privados.
+No PostgreSQL, `ufs_app` atende aos CRUDs e às consultas de referência. `ufs_reader` lê a fonte para a integração: a projeção de `usuario` é somente `cpf,nome`, sem senha. `ufs_etl` trabalha no schema `dw`, com DML, sequências e funções necessárias à carga, sem `SUPERUSER`, `CREATEDB`, `CREATEROLE`, `CREATE` ou `TRUNCATE`. A preparação desses privilégios é administrativa; consulte [etl-user.sql](../warehouse/etl-user.sql), sem ampliar o leitor para todas as colunas de usuário.
 
-MongoDB deve estar realmente hospedado na AWS; Amazon DocumentDB não foi implementado nem validado como substituto. Se adotarem Atlas, confirmem provedor AWS e aceitação pelo professor. O ambiente final requer transações: standalone serve somente ao desenvolvimento. Transações e a fila de escrita da API não criam FKs nativas nem protegem alterações externas; veja [limites de integridade](mongodb-modeling.md).
+Use o DNS do endpoint RDS, com a [CA oficial RDS](https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem), e mantenha a verificação da cadeia e do hostname. Não misture opções SSL na `DATABASE_URL` com `PGSSL`/`PGSSL_CA`. Senhas e caminhos inseridos em URIs precisam de percent-encoding. O arquivo de CA contém certificados públicos; nunca forneça a chave privada do servidor.
 
-No Hop, use `mongo-tls` para TLS convencional ou `mongo-atlas` para SRV. A JVM precisa confiar na CA do MongoDB; um arquivo `tlsCAFile` aceito pelo driver Node não configura automaticamente o truststore Java. Configure o truststore do Java/Hop conforme a infraestrutura e valide a conexão no GUI. Opções da URI aceitas pelo launcher e limitações são descritas em [etl/README.md](../etl/README.md). Não desabilite a verificação de certificados para contornar erros.
+As conexões JDBC têm keepalive, conexão limitada a 10 segundos e leitura limitada a 300 segundos. Isso permite ao workflow sinalizar uma falha de rede em vez de aguardar indefinidamente. O servidor envia probes de keepalive após 60 segundos de inatividade. Esses limites estão nos metadados `rdbms` e precisam ser reavaliados para cargas maiores que as deste trabalho; veja as [opções oficiais pgJDBC](https://jdbc.postgresql.org/documentation/use/).
 
-Se a CA não estiver entre as autoridades públicas da JVM, um administrador pode importá-la no `cacerts` de uma instalação Java dedicada ao Hop, usando `keytool -importcert -cacerts -alias ufs-mongo-ca -file <ca-publica.pem>`; a senha é solicitada interativamente. Confira a impressão digital da CA antes de aceitar e configure `HOP_JAVA_HOME` para essa instalação. Esse procedimento altera o truststore local e não foi executado pela auditoria. O arquivo PEM de CA contém certificados públicos, não a chave privada do servidor.
+## Sessão AWS e túnel MongoDB
 
-## Preparação administrativa PostgreSQL
+Requer AWS CLI, OpenSSH (`ssh` e `ssh-keygen`) e um perfil privado `ufs` autenticado. No AWS Academy/Learner Lab, renove **access key, secret key e session token** quando a sessão expirar, no perfil do arquivo privado `~/.aws/credentials`. Configure a região `us-east-1`. Credenciais temporárias da conta AWS são diferentes das senhas dos bancos; não as copie para o repositório.
 
-Use um cliente `psql` com `sslmode=verify-full` e `sslrootcert` configurados, senha solicitada interativamente ou armazenada em mecanismo privado. No RDS autorizado, crie dois databases, que podem estar na mesma instância:
+Restrinja as regras de entrada ao IPv4 público **de saída atual**, com máscara `/32`: PostgreSQL RDS em `5432` e SSH EC2 em `22`. O endereço de saída pode mudar. Não abra `27017` publicamente: o MongoDB é alcançado pela interface local da EC2 através do SSH.
 
-```sql
-CREATE DATABASE universidade;
-CREATE DATABASE universidade_dw;
+Na `.env` raiz, configure:
+
+```dotenv
+AWS_PROFILE=ufs
+AWS_REGION=us-east-1
+AWS_MONGO_INSTANCE_ID=<id-da-instancia-autorizada>
+AWS_SSH_USER=ubuntu
+MONGO_TUNNEL_PORT=27017
 ```
 
-No database fonte novo/vazio, aplique nesta ordem, com `psql -v ON_ERROR_STOP=1 -f <arquivo>`: `database/relational/bootstrap.sql`, `database/relational/universidade.sql`, `database/relational/post-restore.sql`. **O dump oficial começa removendo o schema**: só restaure em destino explicitamente reservado para o trabalho. Em um destino já preparado, verifique as tabelas sem restaurar novamente.
+A porta local `27017` deve estar livre; encerre o MongoDB local/Compose que a ocupar. Em um terminal na raiz, mantenha em execução:
 
-Como administrador, conectado à fonte, crie papéis separados e defina senhas com `\password ufs_app` e `\password leitor_fonte`:
-
-```sql
-CREATE ROLE ufs_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
-CREATE ROLE leitor_fonte LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
-GRANT CONNECT ON DATABASE universidade TO ufs_app, leitor_fonte;
-GRANT USAGE ON SCHEMA universidade TO ufs_app, leitor_fonte;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA universidade TO ufs_app;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA universidade TO ufs_app;
-GRANT SELECT ON ALL TABLES IN SCHEMA universidade TO leitor_fonte;
+```powershell
+npm run aws:tunnel
 ```
 
-Esses comandos de criação são executados uma vez; se os papéis já existirem, confira seus atributos e aplique somente os grants necessários. Configure a API com `ufs_app` e o Hop com `leitor_fonte`. O Hop projeta somente CPF/nome de usuários e não extrai senhas.
+O launcher consulta o ID exato da instância, exige estado `running`, IPv4 público e zona correspondente à região. Gera uma chave temporária em `.cache/aws-tunnel`, envia apenas a chave pública via EC2 Instance Connect e inicia o OpenSSH, sem criar recursos AWS. O encaminhamento é `127.0.0.1:27017` → EC2 `127.0.0.1:27017`. O pin de host permanece em `.cache/aws-integration/known_hosts`, associado ao instance ID; alteração de chave conhecida exige investigação. Ctrl+C encerra o processo e remove sua chave temporária.
 
-Conectado a `universidade_dw`, aplique `warehouse/schema.sql`, `warehouse/staging.sql` e `warehouse/etl-user.sql`. Defina a senha com `\password ufs_etl`. Não aplique `warehouse/dev.sql`: ele contém apenas a senha pública do Docker local. O papel de integração recebe CONNECT, USAGE, DML, sequências e funções do schema `dw`; não recebe CREATE, TRUNCATE, CREATEDB, CREATEROLE ou SUPERUSER. Os privilégios padrão se aplicam aos objetos futuros criados pelo administrador que executar o script. Confira também privilégios herdados de outros papéis antes da avaliação; o script não revoga concessões antigas de um ambiente compartilhado. Referência: [GRANT no PostgreSQL 16](https://www.postgresql.org/docs/16/sql-grant.html).
+O MongoDB usa autenticação, TLS obrigatório e replica set **`ufs`**, cujo membro anuncia **`localhost:27017`**. A porta local igual à anunciada permite ao plugin oficial Hop descobrir o membro pelo túnel. Se o nome, hostname ou porta anunciados mudarem, revise a topologia; alterar apenas `MONGO_TUNNEL_PORT` não basta para o Hop. O certificado inclui `localhost` e `127.0.0.1` no SAN. Não desabilite validação de certificados nem de hostname.
 
-## Preparação MongoDB
+O certificado atual do servidor vence em **7 de março de 2027**, no fuso desta estação (UTC−3). A renovação administrativa deve preservar esses SANs e a cadeia confiável pelos clientes Node e Java. A CA pública e os materiais administrativos locais ficam em `.cache/aws-integration`; mantenha uma cópia privada desses materiais e dos arquivos `.env`. O backup verificado do MongoDB permanece na EC2, em `/var/backups/ufs-mongo`, e não faz parte do repositório.
 
-O administrador deve configurar o MongoDB em replica set ou mongos, autenticação, TLS e usuários do database acadêmico: um usuário da API com leitura/escrita e um leitor para o Hop. A conta usada na preparação precisa criar coleções/validators/índices; o leitor não precisa disso. Use `mongosh` para conferir `db.hello()` e conectividade antes de iniciar a aplicação.
+## Apache Hop e CA MongoDB
 
-Em um database de ensaio novo/autorizado, configure a URI administrativa privada na raiz e execute `npm run db:nosql:reset`; o comando recria as coleções, aplica validators/índices e o seed. Depois troque a URI raiz pelo leitor para o Hop e configure a API com seu usuário escritor. Execute `npm run db:nosql:verify` com uma conta de QA que possa executar probes de inserção e sua limpeza; esse comando não é adequado ao leitor. Após os probes, a auditoria deve terminar sem órfãos. Nunca selecione `admin`, `config` ou `local` como database acadêmico.
+Use Apache Hop **2.20.0**, JDK 21 ou superior com `java` e `keytool`, e o plugin MongoDB do Marketplace oficial. No diretório instalado do Hop, configure o JDK e execute:
 
-## Ensaio e comprovação
+```powershell
+$env:HOP_JAVA_HOME = '<diretorio-do-JDK>'
+.\hop.bat marketplace install hop-tech-mongodb:2.20.0
+```
 
-Restrinja as portas PostgreSQL/MongoDB aos hosts autorizados por security groups e regras de rede. A interface contém CRUDs sem autenticação; use rede privada, túnel ou controle de acesso da infraestrutura durante a apresentação, sem publicar escrita irrestrita na internet.
+Na `.env` raiz, defina `HOP_HOME`, `HOP_JAVA_HOME` e `CSV_DIR=etl/data`. A instalação privada desta estação fica em `.cache/aws-integration/hop-runtime/hop`; ela é ignorada pelo Git. Uma nova estação deve obter a distribuição no [Apache Hop](https://hop.apache.org/download/) e conferir seu SHA-512 oficial.
 
-1. Confirme DNS, portas, CA, autenticação e databases; execute as verificações da fonte com as credenciais correspondentes.
-2. Inicie as APIs e Next com `npm run dev`; confira `GET /health` em ambas as APIs. Demonstre os oito CRUDs e seus efeitos por SELECT/`find`, inclusive erros de domínio e FK.
-3. Prepare os dez CSVs, instale o plugin MongoDB no Hop e execute `npm run etl:run -- --check`.
-4. Em DW reservado para o ensaio, com autorização para apagar seus dados, execute `npm run dw:reset`. Mostre as quatro dimensões e a fato vazias. Sem autorização de reset, use um database de teste novo.
-5. Execute `npm run etl:run` com `ufs_etl` e `npm run dw:verify`. Registre log, versão, duração, contagens, origens, conflitos, métricas e ausência de duplicatas/FKs quebradas.
-6. Reexecute com as mesmas fontes e compare conteúdo/contagens; depois faça alterações válidas pelos CRUDs de teste e confira o efeito após nova carga. Siga [demo.md](demo.md).
+A URI do Node pode conter `replicaSet`, `directConnection` e `tlsCAFile`. O launcher Hop recusa opções que seus metadados não representam; por isso, configure **`HOP_MONGO_URI` separada**, com o leitor e sem esses três parâmetros:
 
-Somente marque “validado na AWS” na [matriz](requisitos.md) após esse ensaio. Não divulgue credenciais nos logs/evidências.
+```text
+mongodb://<leitor>:<senha-codificada>@localhost:27017/atividade2?authSource=<database-autenticacao>&tls=true
+```
+
+Defina `MONGO_TLS_CA` como caminho da CA pública PEM. O launcher cria um truststore PKCS12 temporário em `.cache/hop-launch`, fornece-o somente à JVM do Hop e o remove ao terminar. Isso não modifica o `cacerts` do JDK nem exige plugin/JAR personalizado. `HOP_MONGO_URI` não altera a URI da API. Não publique arquivos de ambiente privados do Hop; os [perfis versionados](../etl/README.md) usam variáveis.
+
+## Operação e evidências
+
+Com o túnel ativo e os arquivos privados configurados, em outro terminal na raiz:
+
+```powershell
+npm run aws:verify
+npm run dev
+```
+
+Abra `http://localhost:3000`; APIs em `3001` e `3002`, ambas com `GET /health`. Use uma instância escritora da API MongoDB. A interface oferece os oito CRUDs e não contém autenticação própria: restrinja seu acesso pela infraestrutura. `/dw` apresenta o roteiro; os resultados reais são consultados no PostgreSQL.
+
+`aws:verify` é somente leitura: verifica TLS, identidade, estruturas e privilégios PostgreSQL, além de ping/hello, coleções, validators e índices MongoDB. O resultado sanitizado fica em `.cache/aws-integration/readiness.json`. Saída zero comprova esses checks, não execução de CRUD ou ETL. `db:nosql:verify` usa probes de escrita e limpeza; não o substitua por uma checagem somente leitura nem execute com o leitor.
+
+Para a integração, prepare os dez CSVs oficiais conforme [ETL](etl.md), mantenha o túnel e execute:
+
+```powershell
+npm run etl:run -- --check
+npm run etl:run
+npm run dw:verify
+```
+
+`--check` confere instalação, plugin, URI/CA e os dez CSVs com manifest, SHA-256 e cabeçalhos; não testa conectividade nem executa a carga. A carga completa reconcilia dados do DW: utilize o destino reservado para a integração. Registre versões, contagens, métricas, origens e reexecução idempotente segundo [demo.md](demo.md), [validação](validacao.md) e [matriz](requisitos.md). Logs e evidências compartilhados devem omitir credenciais, endpoints e identificadores da conta.
 
 ## Diagnóstico
 
 | Sintoma | Conferência |
 | --- | --- |
-| Timeout/health indisponível | DNS, security group, rota/VPN, porta, processo da API e URL interna configurada no Next. |
-| Falha de certificado | Endpoint DNS correto, CA vigente e legível; truststore JVM para MongoDB; não usar IP com certificado de hostname. |
-| Autenticação recusada | Database, papel, senha escapada e `authSource` MongoDB; não registrar a senha para depurar. |
-| MongoDB recusa `required` | `db.hello()` precisa indicar replica set/mongos; conferir URI e membros alcançáveis. |
-| Referências órfãs | Executar auditor06; revisar alterações administrativas que ignoraram os serviços; não atribuir garantia de FK ao MongoDB. |
-| Hop sem MongoDB Input | Instalar `hop-tech-mongodb` pelo Marketplace da distribuição 2.20. |
-| JDBC/permission denied | Conexão `PG_SOURCE` deve ler a fonte; `DW` aponta para outro database, com schema e grants preparados por administrador. |
-| CSV ausente/hash/layout divergente | Verificar `CSV_DIR`/manifest e arquivo completo; baixar novamente da origem; se o portal mudou o layout, revisar e regenerar, sem remapear posições silenciosamente. |
-| Workflow abortou | Identificar a primeira etapa com erro; corrigir e reexecutar o workflow completo. A carga inteira não é uma única transação. |
+| Sessão AWS expirada/Instance Connect recusado | Lab ativo, três credenciais temporárias renovadas no perfil `ufs`, permissão EIC, ID/região/usuário corretos. |
+| Porta `27017` ocupada | Encerre o MongoDB local/Compose conflitante; mantenha a porta igual à anunciada pelo replica set. |
+| SSH ou RDS em timeout | IPv4 público de saída atual `/32`, security groups, estado da instância e regras de rede. |
+| SSH conecta e o encaminhamento MongoDB retorna `Connection refused` | Confira `systemctl status mongod` e `journalctl -u mongod -b` na EC2. Após um boot, verifique a compatibilidade entre o kernel carregado e a versão instalada do MongoDB. Preserve o backup antes de atualizar. [Notas de compatibilidade MongoDB](https://www.mongodb.com/docs/v8.0/release-notes/8.0/). |
+| Certificado recusado | CA vigente/legível; DNS RDS correto; SAN `localhost` no MongoDB e truststore temporário Java. |
+| MongoDB recusa transações | Replica set `ufs` inicializado, primário disponível, membro anunciado e alcançável em `localhost:27017`. |
+| Autenticação recusada | Usuário/database, senha codificada na URI e `authSource`; não imprima a senha para depurar. |
+| Hop recusa opção MongoDB | Use `HOP_MONGO_URI` compatível com o perfil oficial; mantenha os parâmetros específicos do Node na `MONGO_URI`. |
+| Hop sem MongoDB Input | Instale `hop-tech-mongodb:2.20.0` pelo Marketplace da distribuição correspondente. |
+| CSV/hash/layout divergente | Confira `CSV_DIR` e manifest; obtenha o arquivo completo na origem e revise mudanças de layout. |
+| Workflow abortou | Corrija a primeira etapa com erro e reexecute o workflow completo; a carga não é uma transação única. |

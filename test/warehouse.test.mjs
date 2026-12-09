@@ -3,6 +3,37 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 
+test('professores inferidos: cria ausentes e recarga isolada preserva dados e sequência',async()=>{
+ const db=new PGlite();
+ try{
+  await db.exec(await readFile('warehouse/schema.sql','utf8'));
+  await db.exec(await readFile('warehouse/staging.sql','utf8'));
+  const stage=(entity,payload)=>db.query("INSERT INTO dw.staging_raw(fonte,entidade,payload) VALUES('CSV_UFS',$1,$2)",[entity,JSON.stringify(payload)]);
+  await stage('disciplina',{codigo:'REGTEST',nome:'Disciplina de teste',nivel:'G',cr_total:'4'});
+  for(const codigo_turma of ['T1','T2'])await stage('turma',{codigo_componente:'REGTEST',componente_curricular:'Disciplina de teste',codigo_turma,
+   ano:2026,periodo:1,campus_turma:'SC',tipo:'REGULAR',docentes:'Docente sem cadastro, Docente conhecido',matriculados:'2'});
+  const missing='CSV:SEM_CADASTRO:DOCENTE SEM CADASTRO';
+  const existing='CSV:SEM_CADASTRO:DOCENTE CONHECIDO';
+  await db.query("INSERT INTO dw.dim_professor(chave_natural,mat_professor_origem,nome,fonte_origem,id_origem) VALUES($1,$1,'Nome preservado','INFERIDO',$1)",[existing]);
+  assert.equal((await db.query('SELECT count(*)::int n FROM dw.dim_professor WHERE chave_natural=$1',[missing])).rows[0].n,0);
+  const sql=await readFile('warehouse/load-dim_professor.sql','utf8');
+  const marker='INSERT INTO dw.dim_professor(chave_natural,mat_professor_origem,nome,fonte_origem,id_origem)';
+  const position=sql.indexOf(marker);assert.ok(position>0,'exercita somente o segundo INSERT, sem executar o UPSERT de professores');
+  const inferred=sql.slice(position);
+  await db.exec(inferred);
+  const created=(await db.query('SELECT nome,fonte_origem FROM dw.dim_professor WHERE chave_natural=$1',[missing])).rows;
+  assert.deepEqual(created,[{nome:'DOCENTE SEM CADASTRO',fonte_origem:'INFERIDO'}]);
+  const snapshot=async()=>(await db.query('SELECT * FROM dw.dim_professor ORDER BY chave_natural')).rows;
+  const sequence=async()=>(await db.query("SELECT pg_sequence_last_value(pg_get_serial_sequence('dw.dim_professor','sk_professor')::regclass)::text valor")).rows[0].valor;
+  const before=await snapshot(),sequenceBefore=await sequence();
+  assert.equal(before.length,3,'dois candidatos de turmas distintas são deduplicados; inclui DESCONHECIDO');
+  assert.equal(before.find(row=>row.chave_natural===existing).nome,'Nome preservado');
+  await db.exec(inferred);
+  assert.deepEqual(await snapshot(),before,'a recarga isolada não muda atributos ou chaves substitutas');
+  assert.equal(await sequence(),sequenceBefore,'chaves já existentes não devem consumir novas identidades');
+ }finally{await db.close();}
+});
+
 test('notas BSON Extended JSON e expoentes preservam métricas disponíveis',async()=>{
  const db=new PGlite();
  try {

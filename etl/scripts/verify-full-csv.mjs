@@ -4,8 +4,10 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { config as dotenv } from 'dotenv';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
+dotenv({ path: resolve(root, '.env'), quiet: true });
 const output = resolve(root, process.env.CSV_VERIFY_REPORT || '.cache/full-csv-verification.json');
 
 if (isMainThread) {

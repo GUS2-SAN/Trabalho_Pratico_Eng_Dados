@@ -9,4 +9,5 @@ INSERT INTO dw.dim_professor(chave_natural,mat_professor_origem,nome,fonte_orige
 SELECT DISTINCT chave_professor,chave_professor,
  CASE WHEN chave_professor LIKE 'CSV:SEM_CADASTRO:%' THEN substr(chave_professor,18) ELSE 'Não informado' END,
  'INFERIDO',chave_professor FROM (SELECT chave_professor FROM dw.v_leciona UNION SELECT 'DESCONHECIDO') x
+WHERE NOT EXISTS (SELECT 1 FROM dw.dim_professor p WHERE p.chave_natural=x.chave_professor)
 ON CONFLICT(chave_natural) DO NOTHING;

@@ -117,7 +117,14 @@ function postgresConnection(name, prefix) {
     pluginId: 'POSTGRESQL', pluginName: 'PostgreSQL', accessType: 0,
     hostname: variable(`${prefix}_HOST`), port: variable(`${prefix}_PORT`),
     databaseName: variable(prefix === 'PG_SOURCE' ? 'PG_SOURCE_DB' : `${prefix}_DATABASE`), username: variable(`${prefix}_USER`), password: variable(`${prefix}_PASSWORD`),
-    manualUrl: '', attributes: { QUOTE_ALL_FIELDS: 'N', FORCE_IDENTIFIERS_TO_LOWERCASE: 'N', FORCE_IDENTIFIERS_TO_UPPERCASE: 'N', 'EXTRA_OPTION_POSTGRESQL.sslmode': variable(`${prefix}_SSLMODE`), 'EXTRA_OPTION_POSTGRESQL.sslrootcert': variable(`${prefix}_SSL_CA`) },
+    manualUrl: '', attributes: {
+      QUOTE_ALL_FIELDS: 'N', FORCE_IDENTIFIERS_TO_LOWERCASE: 'N', FORCE_IDENTIFIERS_TO_UPPERCASE: 'N',
+      'EXTRA_OPTION_POSTGRESQL.sslmode': variable(`${prefix}_SSLMODE`),
+      'EXTRA_OPTION_POSTGRESQL.sslrootcert': variable(`${prefix}_SSL_CA`),
+      'EXTRA_OPTION_POSTGRESQL.connectTimeout': '10', 'EXTRA_OPTION_POSTGRESQL.socketTimeout': '300',
+      'EXTRA_OPTION_POSTGRESQL.tcpKeepAlive': 'true',
+      'EXTRA_OPTION_POSTGRESQL.options': '-c tcp_keepalives_idle=60 -c tcp_keepalives_interval=30 -c tcp_keepalives_count=5',
+    },
   } } };
 }
 json('etl/config/metadata/rdbms/PG_SOURCE.json', postgresConnection('PG_SOURCE', 'PG_SOURCE'));

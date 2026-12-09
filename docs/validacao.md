@@ -1,5 +1,25 @@
 # Auditoria e validação final
 
+## Integração AWS e ensaio de apresentação de 8 de dezembro de 2026
+
+O ambiente foi preparado com PostgreSQL 18.3 no RDS, MongoDB 8.0.32 na EC2 e um DW separado no RDS. A fonte recebeu as 16 tabelas oficiais. No MongoDB foram instaladas 14 coleções de domínio, contadores, validators, índices e seed oficial. A coleção `teste` e o usuário `professor` foram preservados. TLS, replica set `ufs` e uma transação foram verificados, e o acesso direto à porta pública 27017 foi removido.
+
+| Verificação | Resultado |
+| --- | --- |
+| Build, lint e testes da versão entregue | Build e lint concluídos. 107 testes aprovados, zero falhas e dois testes condicionais ignorados. 18 artefatos Hop sincronizados. |
+| API PostgreSQL no RDS | Uma suíte de integração aprovada, com CRUD, chaves e cascatas. As transações de teste foram revertidas. |
+| TLS e permissões na AWS | Os três destinos passaram em 7/12 na verificação de metadados. A prova JDBC nativa usou a CA RDS e rejeitou uma CA incorreta. A aplicação PostgreSQL pode gravar usuários e não pode ler suas senhas. |
+| Primeira carga AWS | DW inicialmente vazio. Hop 2.20, três fontes, dez CSVs oficiais e saída zero em 220,8 s. Staging com 103.798 registros, incluindo um controle. Dimensões com 236 departamentos, 3.230 professores, 19.606 disciplinas e 29 semestres. Fato com 93.320 linhas e linhagem com 103.377. Cinco verificações de inconsistências zeradas. |
+| Recarga AWS | A execução anterior parou na dimensão de professores. O timeout de leitura JDBC agora encerra uma conexão sem resposta. O INSERT revisado evita candidatos já presentes e preserva a proteção contra conflitos. As duas versões do INSERT foram executadas no RDS com rollback, sem diferenças nas contagens e checksums analíticos. |
+
+O MongoDB deixou de iniciar na EC2 após o boot do laboratório por incompatibilidade da versão instalada com o kernel Linux. O AWS Academy retornou `UnauthorizedOperation` para operações EC2 com a política de cancelamento da sessão, mesmo após o STS identificar o perfil. A recuperação do serviço e a recarga final na AWS dependem de acesso a um laboratório ativo. A ocorrência do MongoDB está documentada nas [notas oficiais da versão](https://www.mongodb.com/docs/v8.0/release-notes/8.0/).
+
+Relatórios privados em `.cache/aws-integration/`, incluindo `source-initialization.json`, `mongo-initialization.json`, `etl-validation.json`, `jdbc-network-probe.json`, `professor-insert-rollback.json` e os logs `project-*-completion.log`. Os resultados históricos locais abaixo foram obtidos antes da integração AWS.
+
+Para o ensaio nesta estação, a interface de produção foi iniciada em `http://127.0.0.1:3100` com PostgreSQL 16.15 e MongoDB 7.0.24 em replica set. As duas APIs responderam ao health check pelo proxy Next. Os oito CRUDs passaram em 70 requisições HTTP pelo proxy de produção, com limpeza dos registros de teste. O Hop executou a primeira carga local em 145,9 s a partir do DW vazio, com as mesmas contagens da primeira carga AWS e cinco verificações de inconsistências zeradas. O roteiro e as evidências dessa cópia estão em `.cache/presentation/`.
+
+A recarga local terminou em 191,1 s. As contagens e os checksums da fato e das quatro dimensões permaneceram iguais. A validação do DW terminou com código zero. Após a limpeza dos CRUDs, as contagens das oito entidades voltaram aos valores do seed oficial. Consulte `etl-validation.json`, `web-proxy-smoke.json`, `source-after-crud.json` e `verify-dw.log` nesse diretório.
+
 ## Reavaliação de 7 de dezembro de 2026
 
 **Conclusão de aderência:** a implementação foi revalidada localmente, mas não é correto declarar todos os requisitos oficialmente cumpridos. PostgreSQL/MongoDB/DW na AWS e apresentação pelos integrantes continuam sem comprovação. Configuração preparada não equivale a hospedagem validada. A entrega do código foi autorizada em uma etapa posterior, com a mensagem de commit “correção de integração com Postgree e testes”.

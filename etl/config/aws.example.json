@@ -2,8 +2,8 @@
   "variables": [
     { "name": "PG_SOURCE_HOST", "value": "configure-endpoint-rds" },
     { "name": "PG_SOURCE_PORT", "value": "5432" },
-    { "name": "PG_SOURCE_DB", "value": "universidade" },
-    { "name": "PG_SOURCE_USER", "value": "leitor_fonte" },
+    { "name": "PG_SOURCE_DB", "value": "atividade2" },
+    { "name": "PG_SOURCE_USER", "value": "ufs_reader" },
     { "name": "PG_SOURCE_PASSWORD", "value": "" },
     { "name": "PG_SOURCE_SSLMODE", "value": "verify-full" },
     { "name": "PG_SOURCE_SSL_CA", "value": "configure-caminho-ca-rds.pem" },
@@ -15,11 +15,11 @@
     { "name": "DW_SSLMODE", "value": "verify-full" },
     { "name": "DW_SSL_CA", "value": "configure-caminho-ca-rds.pem" },
     { "name": "MONGO_CONNECTION", "value": "mongo-tls" },
-    { "name": "MONGO_HOST", "value": "configure-hostname-ec2" },
+    { "name": "MONGO_HOST", "value": "localhost" },
     { "name": "MONGO_PORT", "value": "27017" },
-    { "name": "MONGO_DATABASE", "value": "universidade" },
+    { "name": "MONGO_DATABASE", "value": "atividade2" },
     { "name": "MONGO_AUTH_DATABASE", "value": "admin" },
-    { "name": "MONGO_USER", "value": "leitor_fonte" },
+    { "name": "MONGO_USER", "value": "ufs_reader" },
     { "name": "MONGO_PASSWORD", "value": "" },
     { "name": "CSV_DIR", "value": "${PROJECT_HOME}/etl/data" }
   ]
